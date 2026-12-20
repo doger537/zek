@@ -1,0 +1,20 @@
+.agent-planning-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.agent-planning-column { display: grid; gap: 12px; min-width: 0; }
+.agent-panel, .agent-detail { display: grid; gap: 10px; min-width: 0; overflow-wrap: anywhere; }
+.agent-panel { padding: 14px; }
+.agent-panel :is(h2, p, ul, ol), .agent-detail :is(p, pre) { margin: 0; }
+.agent-panel label { display: grid; gap: 5px; font-size: 12px; }
+.agent-panel .agent-check { display: flex; gap: 7px; align-items: start; line-height: 1.5; }
+.agent-check input[type="checkbox"] { flex: none; width: auto; }
+.agent-context { display: grid; gap: 7px; max-height: 180px; overflow: auto; padding: 8px; }
+.agent-source-text { white-space: pre-wrap; }
+.agent-panel .agent-stages { padding: 0; list-style: none; display: grid; gap: 4px; }
+.agent-stages li, .agent-match { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 9px; border: 1px solid #292f3b; border-radius: 6px; background: #151922; font-size: 12px; }
+.agent-stages span { color: #adb8cd; }
+.agent-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.agent-actions:empty, .agent-planning-column:empty { display: none; }
+.agent-detail { padding: 9px; }
+.agent-task-preview { padding: 9px 12px 9px 28px; display: grid; gap: 10px; }
+.agent-task-preview p { margin-top: 4px; }
+.agent-contract-json { max-height: 280px; overflow: auto; padding: 10px; border: 1px solid #30394a; border-radius: 6px; background: #11151d; font-size: 11px; white-space: pre-wrap; }
+@media (max-width: 850px) { .agent-planning-grid { grid-template-columns: minmax(0, 1fr); } }

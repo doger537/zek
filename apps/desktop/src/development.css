@@ -1,0 +1,109 @@
+.app-shell.dev-focus { height: 100vh; min-height: 590px; }
+.app-shell:is(.dev-focus, .dashboard-focus) { grid-template-columns: 54px minmax(0, 1fr); }
+.dev-focus > main { display: flex; flex-direction: column; min-height: 0; }
+:is(.dev-focus, .dashboard-focus) .sidebar { padding: 13px 6px; align-items: stretch; gap: 3px; }
+:is(.dev-focus, .dashboard-focus) .sidebar .brand { padding: 0; justify-content: center; margin-bottom: 14px; }
+:is(.dev-focus, .dashboard-focus) .sidebar .brand > div { display: none; }
+.nav-symbol { display: none; }
+:is(.dev-focus, .dashboard-focus) .sidebar .nav-button { justify-content: center; padding: 8px 0; height: 38px; margin: 0; }
+:is(.dev-focus, .dashboard-focus) .sidebar .nav-title { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+:is(.dev-focus, .dashboard-focus) .sidebar .nav-symbol { display: inline; font-size: 15px; }
+:is(.dev-focus, .dashboard-focus) .topbar { min-height: 38px; padding: 5px 15px; font-size: 11px; background: #111317; flex-shrink: 0; }
+.development-view { display: none; }
+.dev-focus .development-view { display: flex; flex: 1; min-height: 0; }
+.dev-screen { width: 100%; display: grid; grid-template-columns: minmax(185px, .66fr) minmax(310px, 1.6fr) minmax(250px, 1.02fr); color: #dce3ee; background: #0d1015; min-height: 0; }
+.dev-screen h1, .dev-screen h2, .dev-screen p { margin: 0; }
+.dev-left, .dev-center, .dev-preview { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.dev-left { border-right: 1px solid #242a33; background: #11151b; }
+.dev-center { background: #10141b; }
+.dev-preview { border-left: 1px solid #242a33; background: #10141a; }
+.dev-heading { display: flex; align-items: center; gap: 10px; padding: 16px 12px 13px; }
+.dev-heading h1 { font-size: 16px; font-weight: 620; letter-spacing: -.25px; }
+.dev-center-head small { display: block; font-size: 9px; color: #8c98aa; letter-spacing: .07em; }
+.dev-product-mark { display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid #35496b; background: #1a2b46; color: #93bdff; border-radius: 8px; }
+.dev-room { display: grid; gap: 5px; padding: 0 11px 10px; color: #a6b0c0; font-size: 10px; }
+.dev-screen :is(input:not([type=checkbox]), select, textarea) { border-color: #2e3949; background: #0d1117; color: #dce3ee; font-size: 12px; padding: 7px 9px; }
+.dev-left-content { flex: 1; min-height: 0; overflow: auto; }
+.dev-members, .dev-queue { padding: 12px 10px; border-top: 1px solid #242a33; }
+.dev-left h2 { color: #dde4ef; font-size: 11px; display: flex; justify-content: space-between; align-items: center; margin: 0 3px 8px; }
+.dev-left h2 small { color: #9daac0; min-width: 18px; text-align: center; border: 1px solid #30394a; border-radius: 5px; padding: 1px 4px; font-size: 9px; }
+.dev-left p, .dev-muted { color: #9aa7bb; font-size: 11px; line-height: 1.55; }
+.dev-member { display: flex; align-items: center; gap: 8px; padding: 7px 3px; }
+.dev-avatar { width: 24px; height: 24px; flex-shrink: 0; color: #baccf6; background: #22304b; display: grid; place-items: center; border-radius: 100%; font-size: 9px; }
+.dev-member > div, .dev-task > span { flex: 1; min-width: 0; }
+.dev-member b, .dev-task b, .dev-engine b { display: block; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 560; }
+.dev-member small, .dev-task small, .dev-engine small { display: block; color: #93a2ba; font-size: 10px; margin-top: 3px; overflow-wrap: anywhere; }
+.dev-member i, .dev-engine i, .dev-task i { height: 6px; width: 6px; border-radius: 50%; background: #5c6472; flex-shrink: 0; }
+.dev-member i.is-online, .dev-engine i.is-online { background: #66b896; }
+.dev-task i { background: #80a5ec; }
+.dev-segments { display: flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid #28313d; border-radius: 6px; background: #111620; }
+.dev-segments button { color: #9daac1; background: transparent; border: none; padding: 5px 7px; font-size: 10px; font-weight: 550; }
+.dev-segments button:hover:enabled { background: #202b3d; }
+.dev-segments button[aria-pressed="true"] { background: #223454; color: #d2e4ff; }
+.dev-queue > .dev-segments { margin-bottom: 8px; }
+.dev-task { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; background: transparent; color: #dce3ee; border: 1px solid transparent; padding: 8px 7px; margin: 2px 0; text-align: left; }
+.dev-task:hover:enabled, .dev-task[aria-pressed="true"] { background: #1b283b; border-color: #2d405e; }
+.dev-link { color: #9bbefa; background: transparent; border: 1px solid transparent; padding: 6px 3px; font-size: 11px; }
+.dev-link:hover:enabled { background: #1c304f; }
+.dev-engine { border-top: 1px solid #242a33; display: flex; align-items: center; gap: 8px; padding: 12px; }
+.dev-panel-top { min-height: 47px; border-bottom: 1px solid #242a33; padding: 9px 11px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-shrink: 0; }
+.dev-panel-top strong { font-size: 12px; overflow-wrap: anywhere; }
+.dev-center-head strong { display: inline-block; margin-top: 4px; }
+.dev-branch { max-width: 49%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border: 1px solid #344155; color: #9eafd1; padding: 3px 6px; border-radius: 6px; font-family: monospace; font-size: 10px; }
+.dev-center-nav { padding: 6px 11px; display: flex; justify-content: space-between; align-items: center; gap: 8px; border-bottom: 1px solid #242a33; }
+.dev-connection { padding: 9px 11px; border-bottom: 1px solid #242a33; display: grid; gap: 7px; max-height: 145px; overflow: auto; }
+.dev-connection form, .dev-send-settings { display: flex; align-items: end; gap: 8px; justify-content: space-between; }
+.dev-connection label { flex: 1; min-width: 0; }
+.dev-connection small { color: #9daac0; font-size: 10px; overflow-wrap: anywhere; }
+.dev-screen label { font-size: 11px; color: #aebbd0; }
+.dev-connection label :is(input, select), .dev-send-settings input:not([type=checkbox]) { display: block; margin-top: 3px; }
+.dev-connection button, .dev-composer button, .dev-review button { font-size: 11px; padding: 7px 9px; }
+.dev-empty { margin: auto; max-width: 320px; padding: 22px; text-align: center; color: #9aa8bd; }
+.dev-empty span { display: inline-grid; place-items: center; border: 1px solid #2e3e56; border-radius: 10px; background: #172235; color: #89adea; width: 39px; height: 39px; margin-bottom: 11px; font-size: 19px; }
+.dev-empty h2 { color: #d3ddef; margin-bottom: 7px; font-size: 14px; }
+.dev-empty p, .dev-task-context p { font-size: 11px; line-height: 1.6; }
+.dev-feed, .dev-code { flex: 1; min-height: 0; overflow: auto; }
+.dev-feed { padding: 11px 13px; }
+.dev-task-context { font-size: 11px; color: #9daac0; padding: 5px 0 9px; }
+.dev-task-context p { padding: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dev-feed-item { margin: 7px 0; padding: 9px 10px; border: 1px solid #2a3444; border-radius: 8px; background: #171e29; overflow-wrap: anywhere; white-space: pre-wrap; font-size: 12px; line-height: 1.55; }
+.dev-feed-item > small { display: block; color: #92a5c4; font-size: 9px; margin-bottom: 3px; }
+.dev-feed-item.is-user { background: #172943; border-color: #2a4673; margin-left: 16%; }
+.dev-feed-item.is-activity { color: #a4b0c6; background: transparent; border: 0; padding: 3px 4px; font-size: 10px; }
+.dev-feed-item.is-activity small { display: none; }
+.dev-composer { border-top: 1px solid #263142; padding: 8px 11px; display: grid; gap: 7px; background: #151b25; }
+.dev-composer textarea { min-height: 48px; max-height: 135px; }
+.dev-composer .dev-check, .dev-review .dev-check { display: flex; align-items: flex-start; gap: 5px; font-size: 10px; }
+.dev-check input { width: auto; margin: 2px 0 0; }
+.dev-send-settings > label:first-child { flex: 1; }
+.dev-error { padding: 7px 10px; color: #ffb9bd; background: #2a1b25; font-size: 11px; }
+.dev-code { padding: 9px 11px; }
+.dev-code-select { display: block; margin: 0 0 10px; }
+.dev-code-select select { margin-top: 5px; }
+.dev-code pre { font: 11px/1.55 Consolas, ui-monospace, monospace; color: #c1d7ef; background: #0c1017; overflow: auto; margin: 9px 0; padding: 7px; }
+.dev-code-line { display: block; }
+.dev-code-line i { color: #718199; display: inline-block; min-width: 38px; font-style: normal; }
+.dev-diff p { font-size: 11px; margin: 0 0 7px; line-height: 1.5; }
+.dev-diff .diff-add { color: #8cd0a9; }
+.dev-diff .diff-remove { color: #f7a4ad; }
+.dev-diff .diff-hunk { color: #93b4fb; }
+.dev-review { border-top: 1px solid #2c384a; padding: 8px 0; display: grid; gap: 5px; }
+.dev-preview-url { display: flex; gap: 6px; padding: 7px 9px; border-bottom: 1px solid #242a33; }
+.dev-preview-url button { padding: 4px 8px; background: #202b3d; border-color: #3b4f70; }
+.dev-preview-canvas { min-height: 0; flex: 1; padding: 10px; display: flex; justify-content: center; overflow: auto; background: radial-gradient(circle at 50% 50%, #171e2c, #10141a 74%); }
+.dev-preview-surface { width: 100%; min-height: 205px; display: flex; }
+.dev-preview-surface.is-open { background: #f3f5fa; }
+.dev-preview-canvas.is-phone .dev-preview-surface { max-width: 320px; }
+@media (max-width: 850px) {
+  .dev-screen { grid-template-columns: minmax(140px, .65fr) minmax(230px, 1.4fr) minmax(170px, 1fr); }
+  .app-shell:is(.dev-focus, .dashboard-focus) { grid-template-columns: 43px minmax(0, 1fr); }
+  :is(.dev-focus, .dashboard-focus) .sidebar { display: flex; }
+  .dev-preview .dev-panel-top { flex-wrap: wrap; }
+}
+@media (max-width: 590px) {
+  .dev-screen { display: flex; flex-direction: column; }
+  .development-view { overflow: auto; }
+  .dev-left { max-height: 250px; }
+  .dev-center { min-height: 450px; }
+  .dev-preview { min-height: 350px; }
+}

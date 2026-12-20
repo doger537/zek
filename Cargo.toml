@@ -1,0 +1,56 @@
+[workspace]
+members = [
+    "crates/las-domain",
+    "crates/las-storage",
+    "crates/las-protocol",
+    "crates/las-host",
+    "crates/las-client",
+    "crates/las-ai",
+    "crates/las-application",
+    "crates/las-host-cli",
+    "apps/desktop/src-tauri",
+]
+default-members = ["crates/las-domain", "crates/las-application", "crates/las-storage", "crates/las-host-cli"]
+resolver = "2"
+
+[workspace.package]
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace.dependencies]
+las-application = { path = "crates/las-application" }
+las-domain = { path = "crates/las-domain" }
+las-storage = { path = "crates/las-storage" }
+las-protocol = { path = "crates/las-protocol" }
+las-host = { path = "crates/las-host" }
+las-client = { path = "crates/las-client" }
+las-ai = { path = "crates/las-ai" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uuid = { version = "1", features = ["v4", "serde"] }
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "process", "io-util"] }
+sha2 = "0.10"
+rand = "0.8"
+hex = "0.4"
+time = "0.3"
+axum = { version = "0.8", features = ["ws"] }
+axum-server = { version = "0.7", features = ["tls-rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+rustls-pemfile = "2"
+rcgen = { version = "0.13", default-features = false, features = ["ring", "pem"] }
+keyring = { version = "3", features = ["windows-native", "apple-native", "sync-secret-service"] }
+zeroize = "1"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream"] }
+tokio-tungstenite = { version = "0.28", features = ["rustls-tls-webpki-roots"] }
+futures-util = { version = "0.3", features = ["sink"] }
+clap = { version = "4", features = ["derive"] }
+sqlx = { version = "0.8.6", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
+tempfile = "3"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = "warn"

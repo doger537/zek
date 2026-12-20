@@ -1,0 +1,166 @@
+:root {
+  --popup-bg: #191f2a;
+  --popup-border: #333d50;
+  --popup-text: #e0e7f2;
+  --popup-muted: #95a2b9;
+  --popup-hover: #253249;
+  --popup-selected: #283d61;
+  --popup-accent: #a4c4ff;
+  --popup-shadow: 0 15px 36px #0006, 0 3px 9px #0004;
+  --scroll-thumb: #465268;
+  --scroll-hover: #62728a;
+  --scroll-active: #7b8ca5;
+}
+
+.holst-focus {
+  --popup-bg: #fff;
+  --popup-border: #dbe2ee;
+  --popup-text: #29364d;
+  --popup-muted: #5c6d87;
+  --popup-hover: #edf2ff;
+  --popup-selected: #e5ecff;
+  --popup-accent: #475ed0;
+  --popup-shadow: 0 16px 32px #283f6720, 0 3px 9px #283f6714;
+  --scroll-thumb: #9eacc1;
+  --scroll-hover: #7f91ab;
+  --scroll-active: #647a99;
+}
+
+* { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; }
+@supports selector(::-webkit-scrollbar) {
+  * { scrollbar-width: auto; scrollbar-color: auto; }
+  ::-webkit-scrollbar { width: 9px; height: 9px; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border: 2px solid transparent; background-clip: padding-box; border-radius: 10px; }
+  ::-webkit-scrollbar-thumb:hover { background-color: var(--scroll-hover); }
+  ::-webkit-scrollbar-thumb:active { background-color: var(--scroll-active); }
+  ::-webkit-scrollbar-button { display: none; }
+}
+
+select { cursor: pointer; }
+select:disabled { cursor: not-allowed; opacity: .62; }
+select option { background: var(--popup-bg); color: var(--popup-text); }
+select[multiple] option { padding: 5px 7px; border-radius: 4px; }
+select[multiple] option:checked { background: var(--popup-selected); color: var(--popup-accent); }
+
+/* Keep the real select and its keyboard, focus and form behaviour; only paint its picker. */
+@supports (appearance: base-select) and selector(::picker(select)) {
+  select:not([multiple]), select:not([multiple])::picker(select) { appearance: base-select; }
+  select:not([multiple]) { align-items: center; gap: 8px; }
+  select:not([multiple])::picker-icon {
+    content: '';
+    display: block;
+    width: 7px;
+    height: 7px;
+    margin: 0 2px 3px auto;
+    border: solid var(--popup-muted);
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(45deg);
+    transition: transform .16s ease, border-color .16s ease;
+  }
+  select:not([multiple]):open::picker-icon { transform: translateY(3px) rotate(225deg); border-color: var(--popup-accent); }
+  select:not([multiple])::picker(select) {
+    margin-block: 5px;
+    padding: 4px;
+    max-inline-size: min(420px, 95vw);
+    max-block-size: min(300px, 75vh);
+    border: 1px solid var(--popup-border);
+    border-radius: 10px;
+    background: var(--popup-bg);
+    color: var(--popup-text);
+    box-shadow: var(--popup-shadow);
+    opacity: 0;
+    transform: translateY(-5px) scale(.98);
+    transition: opacity .15s ease, transform .17s ease, display .17s allow-discrete, overlay .17s allow-discrete;
+  }
+  select:not([multiple]):open::picker(select) { opacity: 1; transform: translateY(0) scale(1); }
+  @starting-style {
+    select:not([multiple]):open::picker(select) { opacity: 0; transform: translateY(-5px) scale(.98); }
+  }
+  select:not([multiple]) option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-block-size: 29px;
+    padding: 5px 8px;
+    border-radius: 6px;
+    background: transparent;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    transition: background-color .12s ease;
+  }
+  select:not([multiple]) option:checked { background: var(--popup-selected); color: var(--popup-accent); }
+  select:not([multiple]) option:is(:hover, :focus-visible) { background: var(--popup-hover); outline: none; }
+  select:not([multiple]) option:disabled { opacity: .55; cursor: default; }
+  select:not([multiple]) option::checkmark { order: 1; margin-inline-start: auto; color: var(--popup-accent); font-size: 11px; }
+}
+
+.app-shell summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  list-style: none;
+  cursor: pointer;
+  transition: background-color .15s ease;
+}
+.app-shell summary::-webkit-details-marker { display: none; }
+.app-shell summary:hover { background: var(--popup-hover); }
+.app-shell summary::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border: solid var(--popup-muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+  transition: transform .16s ease;
+}
+.app-shell details[open] > summary::before { transform: rotate(45deg); }
+@supports (interpolate-size: allow-keywords) {
+  .app-shell details::details-content { interpolate-size: allow-keywords; block-size: 0; overflow: clip; opacity: 0; transition: block-size .18s ease, opacity .18s ease, content-visibility .18s allow-discrete; }
+  .app-shell details[open]::details-content { block-size: auto; opacity: 1; }
+}
+
+@keyframes surface-in {
+  from { opacity: 0; transform: translateY(5px) scale(.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.holst-flyout, .holst-inspector, .dev-connection, .app-shell .commit-notice { animation: surface-in .18s ease-out both; }
+
+:is(.dev-focus, .dashboard-focus) .sidebar button[data-tooltip], .holst-editor button[data-tooltip] { position: relative; }
+:is(.dev-focus, .dashboard-focus) .sidebar button[data-tooltip]::after, .holst-editor button[data-tooltip]::after {
+  content: attr(data-tooltip) / '';
+  position: absolute;
+  z-index: 60;
+  pointer-events: none;
+  padding: 5px 8px;
+  border: 1px solid var(--popup-border);
+  border-radius: 6px;
+  background: var(--popup-bg);
+  color: var(--popup-text);
+  box-shadow: var(--popup-shadow);
+  font: 500 11px/1.4 Inter, "Segoe UI", sans-serif;
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-3px);
+  transition: opacity .14s ease, transform .14s ease, visibility .14s;
+}
+:is(.dev-focus, .dashboard-focus) .sidebar button[data-tooltip]::after, .holst-tools button[data-tooltip]::after { left: calc(100% + 8px); top: 6px; }
+.holst-top button[data-tooltip]::after { top: calc(100% + 8px); right: 0; }
+.holst-inspector-top button[data-tooltip]::after { content: none; }
+:is(.dev-focus, .dashboard-focus) .sidebar button[data-tooltip]:is(:hover, :focus-visible)::after, .holst-editor button[data-tooltip]:is(:hover, :focus-visible)::after {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+  transition-delay: .28s;
+}
+:is(.dev-focus, .dashboard-focus) .sidebar { position: relative; z-index: 7; }
+
+@media (prefers-reduced-motion: reduce) {
+  select:not([multiple])::picker(select), select:not([multiple])::picker-icon, select option,
+  .app-shell summary, .app-shell summary::before, .app-shell details::details-content { transition: none; }
+  .holst-flyout, .holst-inspector, .dev-connection, .app-shell .commit-notice { animation: none; }
+  :is(.dev-focus, .dashboard-focus) .sidebar button[data-tooltip]::after, .holst-editor button[data-tooltip]::after { transition: none; }
+}

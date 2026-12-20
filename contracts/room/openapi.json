@@ -1,0 +1,124 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "Local AI Studio Room API", "version": "1.0.0", "description": "Native HTTPS/WSS only. Explicit host certificate trust required. No browser Origins. Actor derives from authenticated session, never request JSON." },
+  "servers": [{ "url": "https://localhost:8000" }],
+  "security": [{ "session": [] }],
+  "paths": {
+    "/health/live": { "get": { "security": [], "responses": { "200": { "description": "Process alive" } } } },
+    "/api/v1/invitations/redeem": { "post": { "security": [], "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "additionalProperties": false, "required": ["invitation", "display_name"], "properties": { "invitation": { "type": "string", "pattern": "^[0-9a-f]{64}$" }, "display_name": { "type": "string", "minLength": 1, "maxLength": 200 } } } } } }, "responses": { "200": { "description": "Single-use invitation consumed; secret grant, never log/cache", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SessionGrant" } } } }, "403": { "$ref": "#/components/responses/Forbidden" } } } },
+    "/api/v1/sessions/refresh": { "post": { "responses": { "200": { "description": "Rotated credential; do not blindly retry on timeout", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SessionGrant" } } } }, "403": { "$ref": "#/components/responses/Forbidden" } } } },
+    "/api/v1/sessions/current": { "delete": { "responses": { "204": { "description": "Session revoked" }, "403": { "$ref": "#/components/responses/Forbidden" } } } },
+    "/api/v1/rooms/{room_id}/snapshot": { "parameters": [{ "$ref": "#/components/parameters/RoomId" }], "get": { "responses": { "200": { "description": "Consistent room/members/latest 100 messages and decimal-string watermark; has_older_messages indicates truncation" }, "403": { "$ref": "#/components/responses/Forbidden" } } } },
+    "/api/v1/rooms/{room_id}/workspace": { "parameters": [{ "$ref": "#/components/parameters/RoomId" }], "get": { "responses": { "200": { "description": "Consistent Holst/Kanban projection: actor_id, role, sequence, members, entries, comments, bounded history and planning (published plans, linked task contract revisions and member capacity profiles)" }, "403": { "$ref": "#/components/responses/Forbidden" } } } },
+    "/api/v1/rooms/{room_id}/workspace/files": { "parameters": [{ "$ref": "#/components/parameters/RoomId" }], "post": { "description": "Import an attachment up to 2 MiB decoded. This endpoint does not accept paths. Byte content is not sent in workspace snapshots or events.", "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AttachmentUpload" } } } }, "responses": { "200": { "description": "Committed receipt" }, "403": { "$ref": "#/components/responses/Forbidden" }, "413": { "description": "Body exceeds the upload limit" } } } },
+    "/api/v1/rooms/{room_id}/workspace/files/{item_id}": { "parameters": [{ "$ref": "#/components/parameters/RoomId" }, { "name": "item_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }], "get": { "responses": { "200": { "description": "File name and base64 bytes", "content": { "application/json": { "schema": { "type": "object", "required": ["name", "data"], "properties": { "name": { "type": "string" }, "data": { "type": "string", "contentEncoding": "base64" } } } } } }, "403": { "$ref": "#/components/responses/Forbidden" }, "404": { "description": "Attachment is missing or its card is deleted" } } } },
+    "/api/v1/rooms/{room_id}/ai": { "parameters": [{ "$ref": "#/components/parameters/RoomId" }], "post": {
+      "description": "Authenticated shared AI relay. Operation ownership is checked against the room session. Job contents are held in memory for up to ten minutes; estimates are reserved before admitting a job. No API keys belong in this API.",
+      "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PoolAction" } } } },
+      "responses": { "200": { "description": "PoolReply tagged by type: listed (member, grants, participants), published (grant), inbox (jobs), claimed (job), pending, finished (answer), failed or accepted" }, "403": { "$ref": "#/components/responses/Forbidden" }, "404": { "description": "Resource or job unavailable" }, "409": { "description": "Reservation would exceed the budget, or caller tried to reuse an operation ID" }, "429": { "description": "Rate or queue limit" } }
+    } },
+    "/api/v1/rooms/{room_id}/commands": { "parameters": [{ "$ref": "#/components/parameters/RoomId" }], "post": { "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "additionalProperties": false, "required": ["command_id", "command"], "properties": { "command_id": { "type": "string", "format": "uuid" }, "command": { "$ref": "#/components/schemas/RoomCommand" } } } } } }, "responses": { "200": { "description": "Committed receipt, stable on identical command_id retry" }, "403": { "$ref": "#/components/responses/Forbidden" }, "409": { "description": "VERSION_CONFLICT or IDEMPOTENCY_CONFLICT" } } } },
+    "/api/v1/rooms/{room_id}/events": { "parameters": [{ "$ref": "#/components/parameters/RoomId" }], "get": { "description": "WSS upgrade. Authorization header required. Individual JSON ServerFrame events, heartbeat/presence or resync_required. ClientFrame ACK sequence after applied snapshot. 256 KiB frame limit. Heartbeat every 5s; no ACK for 20s closes connection.", "parameters": [{ "name": "after", "in": "query", "required": true, "schema": { "$ref": "#/components/schemas/Counter" } }], "responses": { "101": { "description": "Authenticated WSS stream" }, "403": { "$ref": "#/components/responses/Forbidden" } } } }
+  },
+  "components": {
+    "securitySchemes": { "session": { "type": "http", "scheme": "bearer", "description": "Random opaque credential, 24h lifetime, stored only in OS keyring on client" } },
+    "parameters": { "RoomId": { "name": "room_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } } },
+    "responses": { "Forbidden": { "description": "Invalid/expired/revoked credential, wrong room or insufficient permission; redacted code only" } },
+    "schemas": {
+      "Counter": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,18})$", "description": "Canonical decimal integer <= 9223372036854775807" },
+      "PoolOffer": { "type": "object", "additionalProperties": false, "required": ["profile_id", "model", "destination", "budget", "max_output_tokens"], "properties": {
+        "profile_id": { "type": "string", "format": "uuid" }, "model": { "type": "string", "minLength": 1, "maxLength": 160 }, "destination": { "type": "string", "maxLength": 512 }, "max_output_tokens": { "type": "integer", "minimum": 1, "maximum": 4096 },
+        "participants": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "type": "string", "format": "uuid" } },
+        "budget": { "type": "object", "additionalProperties": false, "required": ["limit", "input_rate", "output_rate", "input_ceiling"], "properties": { "limit": { "type": "integer", "minimum": 1, "maximum": 1000000000 }, "input_rate": { "type": "integer", "minimum": 0, "maximum": 1000000000 }, "output_rate": { "type": "integer", "minimum": 0, "maximum": 1000000000 }, "input_ceiling": { "type": "integer", "minimum": 1, "maximum": 2000000 } } }
+      } },
+      "PoolAction": { "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["operation"], "properties": { "operation": { "enum": ["list", "inbox"] } } },
+        { "type": "object", "additionalProperties": false, "required": ["operation", "offer"], "properties": { "operation": { "const": "publish" }, "offer": { "$ref": "#/components/schemas/PoolOffer" } } },
+        { "type": "object", "additionalProperties": false, "required": ["operation", "grant_id"], "properties": { "operation": { "const": "revoke" }, "grant_id": { "type": "string", "format": "uuid" } } },
+        { "type": "object", "additionalProperties": false, "required": ["operation", "id", "grant_id", "prompt", "output_limit"], "properties": { "operation": { "const": "submit" }, "id": { "type": "string", "format": "uuid" }, "grant_id": { "type": "string", "format": "uuid" }, "prompt": { "type": "string", "minLength": 1, "maxLength": 16384 }, "output_limit": { "type": "integer", "minimum": 1, "maximum": 4096 } } },
+        { "type": "object", "additionalProperties": false, "required": ["operation", "id", "offer"], "properties": { "operation": { "const": "claim" }, "id": { "type": "string", "format": "uuid" }, "offer": { "$ref": "#/components/schemas/PoolOffer" } } },
+        { "type": "object", "additionalProperties": false, "required": ["operation", "id"], "properties": { "operation": { "enum": ["cancel", "poll"] }, "id": { "type": "string", "format": "uuid" } } },
+        { "type": "object", "additionalProperties": false, "required": ["operation", "id"], "properties": { "operation": { "const": "finish" }, "id": { "type": "string", "format": "uuid" }, "answer": { "type": ["object", "null"], "additionalProperties": false, "required": ["text", "truncated"], "properties": { "text": { "type": "string", "maxLength": 131072 }, "model": { "type": ["string", "null"], "maxLength": 512 }, "usage": { "type": ["object", "null"], "properties": { "prompt_tokens": { "type": ["integer", "null"], "minimum": 0 }, "completion_tokens": { "type": ["integer", "null"], "minimum": 0 }, "total_tokens": { "type": ["integer", "null"], "minimum": 0 } } }, "truncated": { "type": "boolean" } } } } }
+      ] },
+      "SessionGrant": { "type": "object", "additionalProperties": false, "required": ["credential", "session_id", "device_id", "room_id", "member_id", "expires_at"], "properties": { "credential": { "type": "string", "pattern": "^[0-9a-f]{64}$" }, "session_id": { "type": "string", "format": "uuid" }, "device_id": { "type": "string", "format": "uuid" }, "room_id": { "type": "string", "format": "uuid" }, "member_id": { "type": "string", "format": "uuid" }, "expires_at": { "type": "integer" } } },
+      "RoomCommand": {
+        "oneOf": [
+          { "type": "object", "additionalProperties": false, "required": ["type", "change"], "properties": { "type": { "const": "workspace" }, "change": { "$ref": "#/components/schemas/WorkspaceChange" } } },
+          { "type": "object", "additionalProperties": false, "required": ["type", "text"], "properties": { "type": { "const": "post_message" }, "text": { "type": "string", "minLength": 1, "maxLength": 16384 } } },
+          { "type": "object", "additionalProperties": false, "required": ["type", "name", "expected_version"], "properties": { "type": { "const": "rename_room" }, "name": { "type": "string", "minLength": 1, "maxLength": 200 }, "expected_version": { "$ref": "#/components/schemas/Counter" } } },
+          { "type": "object", "additionalProperties": false, "required": ["type", "display_name", "role", "expected_version"], "properties": { "type": { "const": "add_member" }, "display_name": { "type": "string", "minLength": 1, "maxLength": 200 }, "role": { "enum": ["team_lead", "developer", "reviewer", "observer"] }, "expected_version": { "$ref": "#/components/schemas/Counter" } } },
+          { "type": "object", "additionalProperties": false, "required": ["type", "member_id", "expected_version"], "properties": { "type": { "const": "revoke_member" }, "member_id": { "type": "string", "format": "uuid" }, "expected_version": { "$ref": "#/components/schemas/Counter" } } },
+          { "type": "object", "additionalProperties": false, "required": ["type", "message_id", "text", "expected_version"], "properties": { "type": { "const": "edit_message" }, "message_id": { "type": "string", "format": "uuid" }, "text": { "type": "string", "minLength": 1, "maxLength": 16384 }, "expected_version": { "$ref": "#/components/schemas/Counter" } } },
+          { "type": "object", "additionalProperties": false, "required": ["type", "member_id", "role", "expected_version"], "properties": { "type": { "const": "change_member_role" }, "member_id": { "type": "string", "format": "uuid" }, "role": { "enum": ["team_lead", "developer", "reviewer", "observer"] }, "expected_version": { "$ref": "#/components/schemas/Counter" } } }
+        ]
+      },
+      "WorkspaceChange": { "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["operation", "command"], "properties": { "operation": { "const": "planning" }, "command": { "$ref": "#/components/schemas/PlanningCommand" } } },
+        { "type": "object", "additionalProperties": false, "required": ["operation", "template"], "properties": { "operation": { "const": "apply_template" }, "template": { "enum": ["idea_review", "sprint_planning"] }, "position": { "$ref": "#/components/schemas/CanvasPoint" } } },
+        { "type": "object", "additionalProperties": false, "required": ["operation", "block"], "properties": { "operation": { "const": "create_block" }, "block": { "$ref": "#/components/schemas/Block" } } },
+        { "type": "object", "additionalProperties": false, "required": ["operation", "id", "expected_version", "block"], "properties": { "operation": { "const": "update_block" }, "id": { "type": "string", "format": "uuid" }, "expected_version": { "$ref": "#/components/schemas/Counter" }, "block": { "$ref": "#/components/schemas/Block" } } },
+        { "type": "object", "additionalProperties": false, "required": ["operation", "id", "expected_version"], "properties": { "operation": { "enum": ["delete_block", "undo_block", "redo_block", "accept_task"] }, "id": { "type": "string", "format": "uuid" }, "expected_version": { "$ref": "#/components/schemas/Counter" } } },
+        { "type": "object", "additionalProperties": false, "required": ["operation", "details"], "properties": { "operation": { "const": "create_task" }, "details": { "$ref": "#/components/schemas/TaskDetails" } } },
+        { "type": "object", "additionalProperties": false, "required": ["operation", "id", "expected_version", "details"], "properties": { "operation": { "const": "update_task" }, "id": { "type": "string", "format": "uuid" }, "expected_version": { "$ref": "#/components/schemas/Counter" }, "details": { "$ref": "#/components/schemas/TaskDetails" } } },
+        { "type": "object", "additionalProperties": false, "required": ["operation", "id", "expected_version", "status"], "properties": { "operation": { "const": "move_task" }, "id": { "type": "string", "format": "uuid" }, "expected_version": { "$ref": "#/components/schemas/Counter" }, "status": { "enum": ["backlog", "planning", "ready", "in_progress", "review", "testing", "integration", "done", "blocked"] } } },
+        { "type": "object", "additionalProperties": false, "required": ["operation", "item_id", "text"], "properties": { "operation": { "const": "comment" }, "item_id": { "type": "string", "format": "uuid" }, "text": { "type": "string", "minLength": 1, "maxLength": 2000 } } }
+      ] },
+      "PlanningCommand": { "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["action", "proposal"], "properties": { "action": { "const": "publish" }, "proposal": { "$ref": "#/components/schemas/PlanProposal" } } },
+        { "type": "object", "additionalProperties": false, "required": ["action", "plan_id", "expected_version", "contract"], "properties": { "action": { "const": "revise_contract" }, "plan_id": { "type": "string", "format": "uuid" }, "expected_version": { "$ref": "#/components/schemas/Counter" }, "contract": { "$ref": "#/components/schemas/PlanContract" } } },
+        { "type": "object", "additionalProperties": false, "required": ["action", "plan_id", "task_id", "expected_version"], "properties": { "action": { "const": "acknowledge" }, "plan_id": { "type": "string", "format": "uuid" }, "task_id": { "type": "string", "format": "uuid" }, "expected_version": { "$ref": "#/components/schemas/Counter" } } },
+        { "type": "object", "additionalProperties": false, "required": ["action", "capacity"], "properties": { "action": { "const": "set_capacity" }, "expected_version": { "oneOf": [{ "$ref": "#/components/schemas/Counter" }, { "type": "null" }] }, "capacity": { "$ref": "#/components/schemas/Capacity" } } },
+        { "type": "object", "additionalProperties": false, "required": ["action", "task_id", "member_id", "expected_version"], "properties": { "action": { "const": "assign" }, "task_id": { "type": "string", "format": "uuid" }, "member_id": { "type": "string", "format": "uuid" }, "expected_version": { "$ref": "#/components/schemas/Counter" } } }
+      ] },
+      "Capacity": { "type": "object", "additionalProperties": false, "required": ["available", "max_active", "tags", "tools", "resources"], "properties": {
+        "available": { "type": "boolean" }, "max_active": { "type": "integer", "minimum": 1, "maximum": 12 },
+        "tags": { "type": "array", "maxItems": 12, "uniqueItems": true, "items": { "$ref": "#/components/schemas/PlanLabel" } },
+        "tools": { "type": "array", "maxItems": 10, "uniqueItems": true, "items": { "$ref": "#/components/schemas/PlanLabel" } },
+        "resources": { "type": "array", "maxItems": 10, "uniqueItems": true, "items": { "$ref": "#/components/schemas/PlanLabel" } }
+      } },
+      "PlanLabel": { "type": "string", "pattern": "^[a-z0-9_-]{1,32}$" },
+      "PlanProposal": { "type": "object", "additionalProperties": false, "required": ["sources", "architecture", "tasks", "contract"], "properties": {
+        "sources": { "type": "array", "minItems": 1, "maxItems": 6, "items": { "type": "object", "additionalProperties": false, "required": ["id", "version"], "properties": { "id": { "type": "string", "format": "uuid" }, "version": { "$ref": "#/components/schemas/Counter" } } } },
+        "architecture": { "type": "object", "additionalProperties": false, "required": ["summary", "stack", "modules", "steps"], "properties": {
+          "summary": { "type": "string", "minLength": 1, "maxLength": 1600 },
+          "stack": { "type": "array", "minItems": 1, "maxItems": 6, "items": { "type": "string", "minLength": 1, "maxLength": 120 } },
+          "modules": { "type": "array", "minItems": 1, "maxItems": 8, "items": { "type": "object", "additionalProperties": false, "required": ["name", "purpose"], "properties": { "name": { "type": "string", "minLength": 1, "maxLength": 200 }, "purpose": { "type": "string", "minLength": 1, "maxLength": 550 } } } },
+          "steps": { "type": "array", "minItems": 1, "maxItems": 8, "items": { "type": "string", "minLength": 1, "maxLength": 400 } }
+        } },
+        "tasks": { "type": "array", "minItems": 1, "maxItems": 8, "items": { "$ref": "#/components/schemas/ProposedTask" } },
+        "contract": { "$ref": "#/components/schemas/PlanContract" }
+      } },
+      "ProposedTask": { "type": "object", "additionalProperties": false, "required": ["title", "description", "criteria", "deliverable", "priority", "tags", "tools", "resources", "depends_on"], "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 }, "description": { "type": "string", "minLength": 1, "maxLength": 1000 }, "criteria": { "type": "string", "minLength": 1, "maxLength": 600 }, "deliverable": { "type": "string", "minLength": 1, "maxLength": 350 },
+        "priority": { "enum": ["low", "normal", "high", "urgent"] },
+        "tags": { "type": "array", "minItems": 1, "maxItems": 8, "uniqueItems": true, "items": { "$ref": "#/components/schemas/PlanLabel" } },
+        "tools": { "type": "array", "maxItems": 6, "uniqueItems": true, "items": { "$ref": "#/components/schemas/PlanLabel" } },
+        "resources": { "type": "array", "maxItems": 6, "uniqueItems": true, "items": { "$ref": "#/components/schemas/PlanLabel" } },
+        "depends_on": { "type": "array", "maxItems": 7, "uniqueItems": true, "items": { "type": "integer", "minimum": 0, "maximum": 7 } }
+      } },
+      "PlanContract": { "type": "object", "additionalProperties": false, "required": ["name", "endpoints"], "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "endpoints": { "type": "array", "minItems": 1, "maxItems": 8, "items": { "type": "object", "additionalProperties": false, "required": ["method", "path", "description", "auth", "response", "errors"], "properties": {
+          "method": { "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"] }, "path": { "type": "string", "pattern": "^/[A-Za-z0-9/{}_.-]*$", "maxLength": 140 }, "description": { "type": "string", "minLength": 1, "maxLength": 450 }, "auth": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "request": { "type": ["object", "null"] }, "response": { "type": "object" },
+          "errors": { "type": "array", "maxItems": 8, "uniqueItems": true, "items": { "type": "integer", "minimum": 400, "maximum": 599 } }
+        } } }
+      } },
+      "AttachmentUpload": { "type": "object", "additionalProperties": false, "required": ["command_id", "name", "data", "x", "y"], "properties": { "command_id": { "type": "string", "format": "uuid" }, "name": { "type": "string", "minLength": 1, "maxLength": 200 }, "data": { "type": "string", "contentEncoding": "base64", "maxLength": 2796204 }, "x": { "type": "integer", "minimum": 0, "maximum": 2200 }, "y": { "type": "integer", "minimum": 0, "maximum": 1600 } } },
+      "CanvasPoint": { "type": "object", "additionalProperties": false, "required": ["x", "y"], "properties": { "x": { "type": "integer", "minimum": 0, "maximum": 12500 }, "y": { "type": "integer", "minimum": 0, "maximum": 10500 } } },
+      "Block": { "type": "object", "additionalProperties": false, "required": ["kind", "title", "text", "x", "y", "width", "height", "color"], "properties": {
+        "kind": { "enum": ["idea", "note", "text", "link", "arrow", "image", "group", "section", "stroke", "file"] }, "title": { "type": "string", "minLength": 1, "maxLength": 200 }, "text": { "type": "string", "maxLength": 3000 },
+        "x": { "type": "integer", "minimum": 0, "maximum": 2200 }, "y": { "type": "integer", "minimum": 0, "maximum": 1600 }, "width": { "type": "integer", "minimum": 2, "maximum": 2720 }, "height": { "type": "integer", "minimum": 2, "maximum": 2020 },
+        "color": { "enum": ["slate", "blue", "green", "amber", "violet", "rose", "peach", "mint"] }, "from": { "type": ["string", "null"], "format": "uuid" }, "to": { "type": ["string", "null"], "format": "uuid" }, "parent": { "type": ["string", "null"], "format": "uuid" }, "image": { "type": ["string", "null"], "maxLength": 65536, "contentEncoding": "base64", "contentMediaType": "image/jpeg" },
+        "connector": { "type": "object", "additionalProperties": false, "required": ["start", "end", "bend", "style"], "properties": { "start": { "$ref": "#/components/schemas/CanvasPoint" }, "end": { "$ref": "#/components/schemas/CanvasPoint" }, "bend": { "$ref": "#/components/schemas/CanvasPoint" }, "style": { "enum": ["straight", "curve", "elbow"] } } },
+        "ink": { "type": "array", "minItems": 2, "maxItems": 512, "items": { "type": "object", "additionalProperties": false, "required": ["x", "y"], "properties": { "x": { "type": "integer", "minimum": 0, "maximum": 1000 }, "y": { "type": "integer", "minimum": 0, "maximum": 1000 } } } },
+        "attachment": { "type": "object", "required": ["name", "size"], "properties": { "name": { "type": "string" }, "size": { "type": "integer", "minimum": 1, "maximum": 2097152 } } }
+      } },
+      "TaskDetails": { "type": "object", "additionalProperties": false, "required": ["title", "description", "criteria", "priority", "tags", "dependencies"], "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 }, "description": { "type": "string", "maxLength": 4000 }, "criteria": { "type": "string", "maxLength": 2000 }, "priority": { "enum": ["low", "normal", "high", "urgent"] },
+        "tags": { "type": "array", "maxItems": 12, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z0-9_-]{1,32}$" } }, "dependencies": { "type": "array", "maxItems": 20, "uniqueItems": true, "items": { "type": "string", "format": "uuid" } },
+        "assignee": { "type": ["string", "null"], "format": "uuid" }, "idea": { "type": ["string", "null"], "format": "uuid" }
+      } }
+    }
+  }
+}

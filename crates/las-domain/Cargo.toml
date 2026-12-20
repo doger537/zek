@@ -1,0 +1,15 @@
+[package]
+name = "las-domain"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+uuid.workspace = true
+thiserror.workspace = true
+
+serde_json.workspace = true
+
+[lints]
+workspace = true

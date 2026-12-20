@@ -1,0 +1,14 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:local-ai-studio:room-sync:1",
+  "oneOf": [
+    { "type": "object", "additionalProperties": false, "required": ["type", "event"], "properties": { "type": { "const": "event" }, "event": { "$ref": "#/definitions/event" } } },
+    { "type": "object", "additionalProperties": false, "required": ["type", "sequence", "presence"], "properties": { "type": { "const": "heartbeat" }, "sequence": { "$ref": "#/definitions/counter" }, "presence": { "type": "array", "maxItems": 1000, "items": { "type": "object", "additionalProperties": false, "required": ["member_id", "connections"], "properties": { "member_id": { "type": "string", "format": "uuid" }, "connections": { "type": "integer", "minimum": 1, "maximum": 64 } } } } } },
+    { "type": "object", "additionalProperties": false, "required": ["type", "sequence"], "properties": { "type": { "const": "ack" }, "sequence": { "$ref": "#/definitions/counter" } } },
+    { "type": "object", "additionalProperties": false, "required": ["type"], "properties": { "type": { "enum": ["resync_required", "access_revoked"] } } }
+  ],
+  "definitions": {
+    "counter": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,18})$", "description": "Runtime additionally checks signed 64-bit maximum" },
+    "event": { "type": "object", "additionalProperties": false, "required": ["event_id", "sequence", "kind", "aggregate_id", "aggregate_version", "actor_id", "command_id", "payload"], "properties": { "event_id": { "type": "string", "format": "uuid" }, "sequence": { "$ref": "#/definitions/counter" }, "kind": { "type": "string", "minLength": 1, "maxLength": 100 }, "aggregate_id": { "type": "string", "format": "uuid" }, "aggregate_version": { "$ref": "#/definitions/counter" }, "actor_id": { "type": "string", "format": "uuid" }, "command_id": { "type": "string", "format": "uuid" }, "payload": { "type": "object" } } }
+  }
+}

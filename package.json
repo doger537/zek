@@ -1,0 +1,29 @@
+{
+  "name": "local-ai-studio",
+  "version": "0.0.0",
+  "private": true,
+  "workspaces": ["apps/desktop"],
+  "description": "Local AI Studio: architecture, protocol contracts and staged implementation",
+  "engines": {
+    "node": ">=20.18.1"
+  },
+  "scripts": {
+    "test": "node --test tests/lasp.test.mjs tests/documentation.test.mjs tests/desktop-config.test.mjs tests/room-protocol.test.mjs scripts/check-environment.test.mjs",
+    "test:ui": "npm run test --workspace @local-ai-studio/desktop",
+    "typecheck": "npm run typecheck --workspace @local-ai-studio/desktop",
+    "build": "npm run build --workspace @local-ai-studio/desktop",
+    "dev": "npm run dev --workspace @local-ai-studio/desktop",
+    "desktop:dev": "npm run tauri --workspace @local-ai-studio/desktop -- dev",
+    "desktop:build": "npm run tauri --workspace @local-ai-studio/desktop -- build --debug --no-bundle",
+    "test:desktop": "node scripts/desktop-smoke.mjs",
+    "test:network": "node scripts/network-smoke.mjs",
+    "test:ai": "node scripts/ai-smoke.mjs",
+    "test:development": "node scripts/development-smoke.mjs",
+    "check:environment": "node scripts/check-environment.mjs"
+  },
+  "devDependencies": {
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
+    "playwright-core": "1.66.1"
+  }
+}

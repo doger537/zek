@@ -1,0 +1,98 @@
+.app-shell.holst-focus { display: block; height: 100vh; min-height: 540px; }
+.holst-focus > .sidebar { display: none; }
+.holst-focus > main { height: 100%; position: relative; display: flex; flex-direction: column; }
+.holst-focus .topbar { position: absolute; z-index: 45; left: 11px; top: 8px; width: 120px; min-height: 0; height: 32px; padding: 0; color: #354353; background: transparent; border: 0; }
+.holst-focus .topbar > span { display: none; }
+.holst-focus .topbar .mobile-section { display: block; width: min(210px, 100%); height: 30px; padding: 3px 7px; background: #fff; color: #293548; border-color: #dce2eb; color-scheme: light; }
+.holst-shell { display: flex; flex-direction: column; flex: 1; min-height: 0; color-scheme: light; color: #263146; background: #f7f8fa; }
+.holst-shell > .notice, .holst-shell > .error, .holst-shell > .planning-room { margin: 54px 12px 0; color: #344258; }
+.holst-shell > .notice, .holst-shell > .error { background: #fff; border-color: #dde4ee; }
+.holst-editor { display: flex; flex-direction: column; flex: 1; min-height: 0; --holst-line: #dce2eb; --holst-accent: #4f55dd; --holst-ink: #263146; --holst-muted: #57667e; --holst-shadow: 0 3px 14px #24315916, 0 1px 2px #24315912; }
+.holst-editor :is(button, select, input, textarea) { color-scheme: light; }
+.holst-editor :is(select, input:not([type="checkbox"]), textarea), .holst-shell .planning-room select { color: #263146; background: #fff; border: 1px solid var(--holst-line, #dce2eb); font-size: 12px; padding: 7px 9px; }
+.holst-editor button:focus-visible, .holst-editor [tabindex]:focus-visible { outline: 2px solid #6075ed; outline-offset: 2px; }
+.holst-top { z-index: 40; position: relative; min-height: 49px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 11px 7px 142px; background: #fff; border-bottom: 1px solid var(--holst-line); }
+.holst-top-group { display: flex; gap: 3px; align-items: center; min-width: 0; }
+.holst-top-group:first-child { flex: 1; }
+.holst-logo { display: grid; place-items: center; color: var(--holst-accent); background: #ecedff; border-radius: 8px; width: 31px; height: 31px; margin-right: 6px; flex-shrink: 0; }
+.holst-top .planning-room { min-width: 0; max-width: min(340px, 34vw); flex: 0 1 310px; }
+.holst-top .planning-room > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.holst-top .planning-room select { margin: 0; height: 32px; border-color: transparent; font-weight: 600; text-overflow: ellipsis; }
+.holst-top .planning-room select:hover { background: #f5f7fa; }
+.holst-divider { height: 22px; width: 1px; margin: 0 5px; flex-shrink: 0; background: #e5e9f0; }
+.holst-save { min-width: 0; margin-left: 6px; color: var(--holst-muted); font-size: 11px; }
+.holst-save span, .holst-save p { display: block; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.holst-save .commit-notice { color: #357057; padding: 0; font-size: 11px; }
+.holst-save .error { color: #9d3333; font-size: 11px; }
+.holst-icon { display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0; background: transparent; color: #34445b; border: 1px solid transparent; border-radius: 7px; flex-shrink: 0; box-shadow: none; }
+.holst-icon:hover:enabled { background: #edf1f7; }
+.holst-icon.is-active { color: #3e4cd3; background: #e6ebff; border-color: #d8e0ff; }
+.holst-icon:disabled { color: #a6adbc; background: transparent; border-color: transparent; }
+.holst-top .holst-icon, .holst-inspector-top .holst-icon { width: 30px; height: 30px; }
+.holst-top .holst-icon svg { width: 18px; height: 18px; }
+.holst-zoom { min-width: 52px; color: #34445b; background: #f8f9fc; border: 1px solid var(--holst-line); padding: 5px 6px; font-size: 11px; }
+.holst-zoom:hover:enabled { background: #e8edfb; }
+.holst-readonly { color: var(--holst-muted); font-size: 11px; margin-right: 8px; }
+.holst-work-area { flex: 1; min-height: 0; position: relative; background: #f7f8fa; }
+.holst-scroll { position: absolute; inset: 0; height: auto; overflow: auto; outline: none; border: 0; background: #f7f8fa; overscroll-behavior: contain; touch-action: none; }
+.holst-extent { position: relative; overflow: hidden; }
+.holst-board { position: absolute; top: 0; left: 0; transform-origin: 0 0; background-image: radial-gradient(#cbd2de 0.78px, transparent 1.1px); background-size: 20px 20px; user-select: none; }
+.holst-scroll.tool-pan, .tool-pan .holst-tile, .tool-pan .holst-wire-hit { cursor: grab; }
+.holst-scroll.tool-pan:active { cursor: grabbing; }
+.tool-idea .holst-board, .tool-note .holst-board, .tool-arrow .holst-board, .tool-stroke .holst-board, .tool-group .holst-board, .tool-section .holst-board, .tool-link .holst-board { cursor: crosshair; }
+.tool-text .holst-board { cursor: text; }
+.holst-wires { position: absolute; inset: 0; z-index: 20; overflow: visible; pointer-events: none; }
+.holst-wire-hit { pointer-events: stroke; cursor: pointer; }
+.holst-wire-handle { pointer-events: all; fill: #fff; stroke: #438ff5; stroke-width: 1.8px; cursor: move; }
+.holst-wire-handle:hover { fill: #d8eaff; }
+.holst-tile { position: absolute; text-align: left; border: 1px solid #8e9eb040; color: #263146; padding: 11px; border-radius: 7px; display: flex; flex-direction: column; gap: 6px; overflow: visible; box-shadow: 0 2px 5px #1e305416; cursor: move; }
+.holst-tile[aria-pressed="true"] { outline: 2px solid #5397ff; outline-offset: 0; }
+.holst-tile small { color: #4f627d; font-size: 10px; letter-spacing: .02em; }
+.holst-tile strong, .holst-tile span { white-space: pre-wrap; overflow-wrap: anywhere; overflow: hidden; }
+.holst-tile strong { flex-shrink: 0; max-height: 44%; }
+.holst-tile span { font-size: 12px; }
+.tile-note { border-radius: 2px; box-shadow: 2px 3px 6px #65440e20; }
+.tile-text { border-color: transparent; box-shadow: none; padding: 7px; }
+.tile-text span { font-size: 15px; }
+.tile-group, .tile-section { border: 1px dashed #8e9eb0; box-shadow: none; }
+.tile-section { background: #ffffffaa !important; border-style: solid; }
+.holst-tile img { min-height: 0; width: 100%; object-fit: contain; object-position: center; pointer-events: none; }
+.holst-file-meta { display: flex; align-items: center; gap: 7px; color: #576781; }
+.holst-resize { position: absolute; width: 12px; height: 12px; padding: 0; right: -6px; bottom: -6px; background: white; border: 2px solid #5397ff; border-radius: 3px; cursor: nwse-resize; }
+.holst-tools-wrap { position: absolute; z-index: 31; left: 11px; top: 50%; transform: translateY(-50%); }
+.holst-tools { display: grid; gap: 3px; padding: 5px; background: #fff; border: 1px solid var(--holst-line); border-radius: 11px; box-shadow: var(--holst-shadow); }
+.holst-tool-divider { height: 1px; margin: 2px 4px; background: #e7ebf2; }
+.holst-flyout { position: absolute; left: 55px; top: 25%; width: 160px; max-height: min(55vh, 380px); overflow: auto; background: #fff; padding: 11px; border: 1px solid var(--holst-line); border-radius: 10px; box-shadow: var(--holst-shadow); }
+.holst-flyout strong, .holst-flyout summary { font-size: 12px; color: var(--holst-ink); }
+.holst-swatches { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 9px; }
+.holst-swatches button { width: 27px; height: 27px; border: 1px solid #8e9eb07d; border-radius: 5px; padding: 0; }
+.holst-swatches button[aria-pressed="true"] { outline: 2px solid #5565db; outline-offset: 1px; }
+.holst-swatches.small { display: flex; flex-wrap: wrap; }
+.holst-swatches.small button { width: 22px; height: 22px; }
+.holst-more { width: min(264px, 55vw); top: auto; bottom: 0; }
+.holst-tool-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 0; }
+.holst-tool-grid button, .holst-template-list button { background: #f6f8fb; color: #34445b; border: 1px solid #e2e7f0; border-radius: 6px; padding: 6px; font-size: 11px; }
+.holst-tool-grid button { min-height: 52px; display: grid; justify-items: center; gap: 3px; }
+.holst-tool-grid button:hover:enabled, .holst-template-list button:hover:enabled { background: #e7edfa; }
+.holst-template-list { display: grid; gap: 5px; margin-top: 5px; }
+.holst-empty-state { position: absolute; top: 43%; left: 50%; transform: translate(-50%, -50%); text-align: center; pointer-events: none; color: var(--holst-muted); width: min(360px, 62vw); }
+.holst-empty-state > span { display: inline-grid; place-items: center; width: 49px; height: 49px; border-radius: 12px; background: #e9edfc; color: #5260d6; border: 1px solid #dce4ff; }
+.holst-empty-state h2 { color: #35435c; margin: 12px 0 5px; font-size: 16px; }
+.holst-empty-state p, .holst-hint { font-size: 11px; line-height: 1.5; }
+.holst-hint { position: absolute; pointer-events: none; z-index: 30; left: 50%; bottom: 12px; transform: translateX(-50%); margin: 0; padding: 6px 10px; border-radius: 20px; background: #ffffffed; border: 1px solid #dce2eb; color: #546580; max-width: 72%; }
+.holst-inspector { z-index: 30; position: absolute; right: 12px; top: 12px; width: min(281px, calc(100% - 85px)); max-height: calc(100% - 52px); overflow: auto; background: #fff; border: 1px solid var(--holst-line); border-radius: 11px; box-shadow: var(--holst-shadow); }
+.holst-inspector-top { padding: 9px 11px 8px; border-bottom: 1px solid #e7ebf0; display: flex; justify-content: space-between; align-items: center; }
+.holst-inspector-body { display: grid; padding: 12px; gap: 10px; font-size: 12px; }
+.holst-inspector-body label { display: grid; gap: 4px; color: #455574; font-size: 11px; }
+.holst-inspector-body summary { color: #485877; cursor: pointer; }
+.holst-inspector-body details .geometry-fields { margin: 7px 0; }
+.holst-inspector-body .hint { color: var(--holst-muted); margin: 0; font-size: 11px; }
+.holst-inspector-body button { color: #34445b; border-color: var(--holst-line); background: #f7f9fd; }
+.holst-inspector-body button:hover:enabled { background: #e9effb; }
+.holst-editor .holst-inspector-body button:disabled { color: #8b96aa; background: #f6f8fc; border-color: var(--holst-line); cursor: not-allowed; }
+.holst-inspector-body .holst-delete { color: #a23740; justify-self: start; }
+.holst-inline { display: flex; flex-wrap: wrap; gap: 6px; }
+.holst-inspector-body .planning-discussion { border-top-color: #e2e7ef; }
+.holst-inspector-body .planning-comment { border-left-color: #a6badf; }
+@media (max-height: 620px) { .holst-tools { gap: 1px; } .holst-tools .holst-icon { width: 31px; height: 31px; } }
+@media (max-width: 760px) { .holst-save { display: none; } .holst-top .planning-room { max-width: 34vw; } .holst-readonly { display: none; } }
