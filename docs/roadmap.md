@@ -1,6 +1,6 @@
 # План реализации и приёмки
 
-Статусы: **этап 0, P1.1–P1.5, Holst/Kanban Phase 2, AI Gateway Phase 3 и планирование Phase 4 реализованы. Ручная приёмка P1.6 и проверки с реальными платными ключами отложены. Phase 5–9 не начаты.** Чек-листы ниже — целевые критерии, не заявление о полной приёмке продукта.
+Статусы: **этап 0, P1.1–P1.5, Holst/Kanban Phase 2, AI Gateway Phase 3, планирование Phase 4 и мост внешних агентов Phase 5 реализованы. Phase 6 начата: проверка коммитов и промежуточная интеграция. Ручная приёмка P1.6 и проверки с реальными платными ключами отложены. Phase 7–9 не начаты.** Чек-листы ниже — целевые критерии, не заявление о полной приёмке продукта.
 
 ## Этап 0 — архитектура и контракты
 
@@ -105,9 +105,9 @@ Personal API означает отсутствие ключа в host: толь�
 
 ## Phase 5 — External Agent Bridge
 
-Инкременты: LASP runtime validator → sessions/heartbeat/reconnect → leases → supported external adapter → results/artifacts/changes → cancellation/recovery.
+Реализация: [мост OpenCode](architecture/PHASE5-bridge.md) — WSS с валидатором LASP, heartbeat, восстановление актуальной аренды, контекст задачи, передача текстового отчёта и diff из коммитов отдельного worktree, отмена и отсечение поздних результатов. Результаты доступны для проверки в комнате. Git-проверка объектов на Host и интеграция относятся к Phase 6.
 
-Первый кандидат — OpenCode только через проверенный поддерживаемый interface. Выбор второго (VS Code Extension/MCP) после первого end-to-end. Не использовать название MCP как доказательство совместимости любого инструмента.
+Поддерживаются встроенный OpenCode CLI v2 и локальный MCP stdio для получения контекста из Codex или VS Code/Copilot. Отправка результатов для обоих вариантов выполняется в Studio.
 
 Проверки: версии, неизвестные операции, revoked/expired lease, duplicate submission, late result после reassignment, невозможность получить чужой context, invalid Git metadata. Runtime обязан соответствовать contract fixtures этапа 0.
 
@@ -115,7 +115,7 @@ Personal API означает отсутствие ключа в host: толь�
 
 ## Phase 6 — Development и Git
 
-Инкременты: Git/worktrees/diff → execution isolation spike → pre-review adapters → contract validation → AI review → tests → intermediate integration → recovery/conflict proposals.
+Работают [проверка коммитов, контракт, промежуточный Git-коммит, ручное ревью, общий кандидат нескольких задач и продолжение пакета после текстовых конфликтов](architecture/PHASE6-integration.md). Следующие: проверенная изоляция исполнения, проектные тесты/финальный build, AI review policy, обновление target и конфликты неподдерживаемых типов файлов. Docker Desktop установлен с разрешения владельца; включение AMD SVM требует действий в BIOS/UEFI.
 
 Проверки: dirty repo preservation, path/symlink safety, scripts в изоляции, failed mandatory check blocks AI review, review/test evidence pinned to SHA, concurrent target update, crash checkpoints, merge conflict без потери исходников.
 

@@ -296,8 +296,12 @@ impl RoomClient {
         Ok(next)
     }
     pub async fn subscribe(&self, after: Counter) -> ClientResult<Socket> {
+        self.open_socket(&format!("events?after={after}")).await
+    }
+
+    async fn open_socket(&self, path: &str) -> ClientResult<Socket> {
         let url = format!(
-            "{}/api/v1/rooms/{}/events?after={after}",
+            "{}/api/v1/rooms/{}/{path}",
             self.record
                 .endpoint
                 .trim_end_matches('/')
@@ -326,7 +330,14 @@ impl RoomClient {
         .await
         .map_err(|_| "NETWORK_TIMEOUT")?
         .map(|(socket, _)| socket)
-        .map_err(|_| "TLS_OR_NETWORK_ERROR")
+        .map_err(|reason| match reason {
+            tokio_tungstenite::tungstenite::Error::Http(response)
+                if matches!(response.status().as_u16(), 401 | 403) =>
+            {
+                "ACCESS_DENIED"
+            }
+            _ => "TLS_OR_NETWORK_ERROR",
+        })
     }
     pub async fn save_credential(&self) -> ClientResult<()> {
         let id = self.record.id.to_string();
@@ -361,3 +372,4 @@ impl RoomClient {
         .map_err(|_| "OS_SECRET_STORE_UNAVAILABLE")?
     }
 }
+pub mod bridge;

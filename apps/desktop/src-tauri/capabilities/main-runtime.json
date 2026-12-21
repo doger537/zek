@@ -2,5 +2,23 @@
   "identifier": "main-runtime",
   "description": "Runtime, room, planning and local development commands. Development has a bound Git directory; no generic shell access.",
   "webviews": ["main"],
-  "permissions": ["allow-get-runtime-info", "allow-list-local-rooms", "allow-create-local-room", "allow-local-room-snapshot", "allow-local-workspace", "allow-local-attachment", "allow-execute-local-room-command", "allow-network-state", "allow-remote-workspace", "allow-remote-import-file", "allow-remote-attachment", "allow-start-host", "allow-stop-host", "allow-create-invitation", "allow-revoke-invitations", "allow-join-remote", "allow-remote-command", "allow-leave-remote", "allow-refresh-remote-session", "allow-forget-remote", "allow-ai-profile", "allow-save-ai-profile", "allow-forget-ai-profile", "allow-ask-ai", "allow-ai-settings", "allow-ai-pool", "allow-planning-generate", "allow-planning-suggest", "allow-development-engine", "allow-development-checkout", "allow-development-bind", "allow-development-files", "allow-development-read", "allow-development-diff", "allow-development-run", "allow-development-stop", "allow-development-preview-open", "allow-development-preview-layout", "allow-development-preview-close"]
+  "permissions": [
+    "allow-get-runtime-info", "allow-list-local-rooms", "allow-create-local-room",
+    "allow-local-room-snapshot", "allow-local-workspace", "allow-local-attachment",
+    "allow-execute-local-room-command", "allow-network-state", "allow-remote-workspace",
+    "allow-remote-import-file", "allow-remote-attachment", "allow-start-host", "allow-stop-host",
+    "allow-create-invitation", "allow-revoke-invitations", "allow-join-remote", "allow-remote-command",
+    "allow-leave-remote", "allow-refresh-remote-session", "allow-forget-remote",
+    "allow-ai-profile", "allow-save-ai-profile", "allow-forget-ai-profile", "allow-ask-ai",
+    "allow-ai-settings", "allow-ai-pool", "allow-planning-generate", "allow-planning-suggest",
+    "allow-bridge-task", "allow-bridge-mcp-config", "allow-bridge-control", "allow-bridge-preview",
+    "allow-bridge-publish", "allow-bridge-submissions", "allow-integration-prepare",
+    "allow-integration-runs", "allow-integration-approve", "allow-integration-conflicts",
+    "allow-integration-resolve", "allow-integration-batch-options", "allow-integration-batch-prepare",
+    "allow-integration-batch-runs", "allow-integration-batch-approve", "allow-integration-batch-conflicts",
+    "allow-integration-batch-resolve", "allow-development-engine", "allow-development-checkout",
+    "allow-development-bind", "allow-development-files", "allow-development-read",
+    "allow-development-diff", "allow-development-run", "allow-development-stop",
+    "allow-development-preview-open", "allow-development-preview-layout", "allow-development-preview-close"
+  ]
 }

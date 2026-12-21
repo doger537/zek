@@ -19,8 +19,24 @@ async fn load(
     conn: &mut SqliteConnection,
     room: &str,
 ) -> Result<HashMap<Uuid, WorkspaceEntry>, RoomError> {
-    let rows = sqlx::query("SELECT * FROM workspace_items WHERE room_id = ?")
+    load_filtered(conn, room, false).await
+}
+
+pub(crate) async fn load_tasks(
+    conn: &mut SqliteConnection,
+    room: &str,
+) -> Result<HashMap<Uuid, WorkspaceEntry>, RoomError> {
+    load_filtered(conn, room, true).await
+}
+
+async fn load_filtered(
+    conn: &mut SqliteConnection,
+    room: &str,
+    tasks_only: bool,
+) -> Result<HashMap<Uuid, WorkspaceEntry>, RoomError> {
+    let rows = sqlx::query("SELECT * FROM workspace_items WHERE room_id = ? AND (NOT ? OR json_extract(data, '$.kind') = 'task')")
         .bind(room)
+        .bind(tasks_only)
         .fetch_all(conn)
         .await
         .map_err(storage)?;

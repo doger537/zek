@@ -4,7 +4,10 @@ use std::{
     process::Stdio,
     time::Duration,
 };
-use tokio::{io::AsyncReadExt, process::Command};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    process::Command,
+};
 
 pub(super) const MAX_TEXT: usize = 256 * 1024;
 
@@ -16,7 +19,20 @@ pub(super) fn hidden(program: impl AsRef<std::ffi::OsStr>) -> Command {
     command
 }
 
-async fn git(root: &Path, args: &[&str]) -> Result<(String, bool), &'static str> {
+pub(crate) async fn git(root: &Path, args: &[&str]) -> Result<(String, bool), &'static str> {
+    let (output, status) = run(root, args).await?;
+    Ok((output, status == 0))
+}
+
+pub(crate) async fn run(root: &Path, args: &[&str]) -> Result<(String, i32), &'static str> {
+    run_input(root, args, None).await
+}
+
+pub(crate) async fn run_input(
+    root: &Path,
+    args: &[&str],
+    input: Option<&[u8]>,
+) -> Result<(String, i32), &'static str> {
     let path = std::env::var_os("PATH").ok_or("GIT_UNAVAILABLE")?;
     let file = if cfg!(windows) { "git.exe" } else { "git" };
     let program = std::env::split_paths(&path)
@@ -25,49 +41,74 @@ async fn git(root: &Path, args: &[&str]) -> Result<(String, bool), &'static str>
         .find(|path| path.is_file())
         .ok_or("GIT_UNAVAILABLE")?;
     let mut command = hidden(program);
-    let mut child = command
+    for (name, _) in std::env::vars_os().filter(|(name, _)| {
+        name.to_string_lossy()
+            .to_ascii_uppercase()
+            .starts_with("GIT_")
+    }) {
+        command.env_remove(name);
+    }
+    command
         .current_dir(root)
         .args([
             "-c",
             "core.fsmonitor=false",
             "-c",
             "core.hooksPath=/dev/null",
+            "-c",
+            "core.attributesFile=/dev/null",
+            "-c",
+            "protocol.allow=never",
+            "-c",
+            "protocol.file.allow=always",
             "--no-pager",
         ])
         .args(args)
-        .env_remove("GIT_DIR")
-        .env_remove("GIT_WORK_TREE")
-        .env_remove("GIT_INDEX_FILE")
-        .env_remove("GIT_CONFIG_PARAMETERS")
-        .env_remove("GIT_CONFIG_COUNT")
-        .env_remove("GIT_CONFIG")
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env(
             "GIT_CONFIG_GLOBAL",
             if cfg!(windows) { "NUL" } else { "/dev/null" },
         )
         .env("GIT_OPTIONAL_LOCKS", "0")
+        .env("GIT_NO_REPLACE_OBJECTS", "1")
+        .env("GIT_NO_LAZY_FETCH", "1")
+        .env("GIT_ATTR_NOSYSTEM", "1")
         .env("GIT_TERMINAL_PROMPT", "0")
-        .stdin(Stdio::null())
+        .stdin(if input.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|_| "GIT_UNAVAILABLE")?;
+        .stderr(Stdio::null());
+    let mut child = command.spawn().map_err(|_| "GIT_UNAVAILABLE")?;
     let stdout = child.stdout.take().ok_or("GIT_UNAVAILABLE")?;
+    let stdin = child.stdin.take();
     let result = tokio::time::timeout(Duration::from_secs(8), async {
         let mut data = Vec::new();
-        stdout
-            .take(MAX_TEXT as u64 + 1)
-            .read_to_end(&mut data)
-            .await
-            .map_err(|_| "GIT_FAILED")?;
+        let read = async {
+            stdout
+                .take(MAX_TEXT as u64 + 1)
+                .read_to_end(&mut data)
+                .await
+                .map_err(|_| "GIT_FAILED")?;
+            Ok::<_, &'static str>(())
+        };
+        let write = async {
+            if let (Some(mut stdin), Some(input)) = (stdin, input) {
+                stdin.write_all(input).await.map_err(|_| "GIT_FAILED")?;
+                stdin.shutdown().await.map_err(|_| "GIT_FAILED")?;
+            }
+            Ok::<_, &'static str>(())
+        };
+        tokio::try_join!(read, write)?;
         if data.len() > MAX_TEXT {
             return Err("GIT_LIMIT");
         }
         let status = child.wait().await.map_err(|_| "GIT_FAILED")?;
         Ok((
             String::from_utf8_lossy(&data).into_owned(),
-            status.success(),
+            status.code().unwrap_or(-1),
         ))
     })
     .await
@@ -75,7 +116,7 @@ async fn git(root: &Path, args: &[&str]) -> Result<(String, bool), &'static str>
     Ok(result)
 }
 
-async fn value(root: &Path, args: &[&str]) -> Result<String, &'static str> {
+pub(crate) async fn value(root: &Path, args: &[&str]) -> Result<String, &'static str> {
     let (text, success) = git(root, args).await?;
     if success {
         Ok(text.trim_end_matches(['\r', '\n']).into())
@@ -144,7 +185,7 @@ pub async fn inspect(directory: PathBuf) -> Result<Checkout, &'static str> {
     })
 }
 
-fn viewable(path: &Path) -> bool {
+pub(crate) fn viewable(path: &Path) -> bool {
     path.components().all(|component| match component {
         Component::Normal(part) => part.to_str().is_some_and(|name| {
             let name = name.to_ascii_lowercase();
@@ -281,4 +322,95 @@ pub async fn changes(root: &Path) -> Result<Diff, &'static str> {
         whitespace,
         contract,
     })
+}
+
+pub(crate) async fn bridge_head(checkout: &Checkout) -> Result<String, &'static str> {
+    use las_protocol::lasp;
+    if !checkout.linked || !lasp::safe_branch(&checkout.branch) {
+        return Err("LINKED_WORKTREE_REQUIRED");
+    }
+    let head = value(
+        &checkout.directory,
+        &["rev-parse", "--verify", "HEAD^{commit}"],
+    )
+    .await?;
+    if !lasp::object_id(&head) {
+        return Err("INVALID_GIT_METADATA");
+    }
+    Ok(head)
+}
+
+pub(crate) async fn bridge_diff(
+    checkout: &Checkout,
+    base: &str,
+) -> Result<(String, Vec<String>, String), &'static str> {
+    use las_protocol::lasp;
+    if !lasp::object_id(base) {
+        return Err("INVALID_GIT_METADATA");
+    }
+    let head = bridge_head(checkout).await?;
+    if head.len() != base.len() || head.eq_ignore_ascii_case(base) {
+        return Err("NO_COMMITTED_DIFF");
+    }
+    let root = &checkout.directory;
+    reject_process_filters(root).await?;
+    // A full object ID is required; -- keeps file names out of revision selection.
+    let (_, is_ancestor) = git(root, &["merge-base", "--is-ancestor", base, &head]).await?;
+    if !is_ancestor {
+        return Err("INVALID_GIT_METADATA");
+    }
+    let names = value(
+        root,
+        &[
+            "diff",
+            "--name-only",
+            "-z",
+            "--no-renames",
+            "--no-ext-diff",
+            "--no-textconv",
+            base,
+            &head,
+            "--",
+        ],
+    )
+    .await?;
+    let files: Vec<_> = names.split_terminator('\0').map(str::to_owned).collect();
+    if files.is_empty() {
+        return Err("NO_COMMITTED_DIFF");
+    }
+    if files.len() > 1000
+        || files.iter().any(|path| {
+            !lasp::safe_path(path) || !viewable(Path::new(path)) || path.contains('\u{fffd}')
+        })
+    {
+        return Err("GIT_PATH_RESTRICTED");
+    }
+    let (patch, succeeded) = git(
+        root,
+        &[
+            "diff",
+            "--no-color",
+            "--no-renames",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--src-prefix=a/",
+            "--dst-prefix=b/",
+            base,
+            &head,
+            "--",
+        ],
+    )
+    .await?;
+    if !succeeded || !patch.starts_with("diff --git ") {
+        return Err("GIT_FAILED");
+    }
+    if patch.len() > lasp::PATCH_LIMIT
+        || patch.contains('\u{fffd}')
+        || patch
+            .lines()
+            .any(|line| line.starts_with("Binary files ") || line == "GIT binary patch")
+    {
+        return Err("GIT_LIMIT");
+    }
+    Ok((head, files, patch))
 }

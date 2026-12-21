@@ -1,9 +1,10 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
+import type { BridgeRun } from './BridgePanel';
 
 export type Checkout = { directory: string; branch: string; linked: boolean };
 export type Changes = { text: string; status: string; whitespace: string; contract: string };
 export type Activity = { kind: 'activity'; label: string } | { kind: 'text'; text: string } | { kind: 'finished'; status: string };
-export type RunInput = { task: string; model: string; endpoint: string | null; api_key: string; prompt: string; attach_contract: boolean; confirmed: boolean };
+export type RunInput = { task: string; model: string; endpoint: string | null; api_key: string; prompt: string; attach_contract: boolean; confirmed: boolean; bridge?: BridgeRun };
 
 export const desktopDevelopment = {
   engine: () => invoke<string>('development_engine'),
@@ -40,6 +41,16 @@ const messages: Record<string, string> = {
   GIT_FILTERS_UNSUPPORTED: 'В Git включены внешние фильтры (например Git LFS). Diff и OpenCode для этой папки отключены.',
   failed: 'OpenCode не завершил запрос успешно.', STOPPED: 'Запрос остановлен локально.', RUN_TIMEOUT: 'Запрос остановлен по таймауту.',
   OUTPUT_LIMIT: 'Превышен лимит вывода OpenCode.', completed: 'OpenCode завершил запрос.',
+  ACCESS_DENIED: 'Нет доступа к мосту или записи задачи.', FORBIDDEN: 'Эта задача или операция недоступна участнику.',
+  CONFLICT: 'Активная попытка уже есть или версия задачи изменилась. Обновите данные.',
+  INVALID_STATE: 'Операция недоступна на текущем этапе.', INVALID_MESSAGE: 'Некорректный формат отчёта или Git-данных.',
+  STALE_ATTEMPT: 'Задача, назначение или контракт изменились. Обновите аренду.', LEASE_EXPIRED: 'Срок аренды истёк. Получите новую попытку.',
+  CONTEXT_CHANGED: 'Выданный контекст изменился. Перечитайте его в разделе «Мост».',
+  NO_COMMITTED_DIFF: 'Между базовым SHA и HEAD нет изменений в коммитах.', INVALID_GIT_METADATA: 'Проверьте полный SHA и его принадлежность истории ветки.',
+  GIT_PATH_RESTRICTED: 'Diff содержит неподдерживаемые пути или закрытые файлы.', PATCH_CHANGED: 'Git diff изменился. Проверьте предпросмотр заново.',
+  RESOURCE_LIMIT: 'Превышен лимит размера данных моста.', IDEMPOTENCY_CONFLICT: 'Отчёт уже частично отправлен с другими данными. Проверьте результаты.',
+  TLS_OR_NETWORK_ERROR: 'Нет связи с Host или не подтверждён его TLS-сертификат.', NETWORK_ERROR: 'Соединение с мостом прервано.',
+  MCP_UNAVAILABLE: 'Не удалось подготовить локальный запуск MCP.',
 };
 export function developmentMessage(reason: unknown): string {
   return typeof reason === 'string' && Object.hasOwn(messages, reason) ? messages[reason]! : 'Операция рабочего стола не завершилась.';

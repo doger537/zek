@@ -9,6 +9,7 @@ las-domain.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 uuid.workspace = true
+jsonschema = { version = "0.66.1", default-features = false }
 
 [lints]
 workspace = true

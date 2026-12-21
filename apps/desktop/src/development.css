@@ -107,3 +107,12 @@
   .dev-center { min-height: 450px; }
   .dev-preview { min-height: 350px; }
 }
+.dev-bridge-pane { flex: 1; min-height: 0; overflow: auto; }
+.dev-bridge { display: grid; gap: 10px; align-content: start; }
+.dev-bridge-box { display: grid; gap: 8px; min-width: 0; padding: 10px; border: 1px solid #303744; border-radius: 6px; overflow-wrap: anywhere; }
+.dev-bridge-box :is(h2, p) { margin: 0; }
+.dev-bridge-box :is(pre, textarea) { max-height: 245px; overflow: auto; }
+.dev-bridge-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.dev-bridge-summary { white-space: pre-wrap; }
+.dev-conflict-versions { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+.dev-conflict-versions pre { white-space: pre-wrap; overflow-wrap: anywhere; }

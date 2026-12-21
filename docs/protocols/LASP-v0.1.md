@@ -1,6 +1,6 @@
 # LASP — Local AI Studio Protocol 0.1
 
-**Draft, 2026-12-19. Собственный протокол проекта. Runtime и адаптеры ещё не реализованы.**
+**LASP 0.1.** Runtime первого инкремента и адаптер OpenCode описаны в [Phase 5](../architecture/PHASE5-bridge.md). Операции и события полной модели, выходящие за границы этого инкремента, остаются зарезервированными в контракте.
 
 Машиночитаемая форма: `contracts/lasp/v0.1.schema.json` (JSON Schema draft-07). Примеры: `contracts/lasp/v0.1.examples.json`. Схема проверяет структуру; правила авторизации, размера в байтах, состояния, Git и leases проверяются приложением.
 
@@ -8,9 +8,9 @@
 
 Аутентифицированный обмен между host Bridge и participant-local agent adapter. Не предназначен для передачи API-ключей, удалённого shell или замены Room API. Личный агент работает в собственной workspace; host выдаёт ограниченный контекст и принимает проверяемые результаты.
 
-Transport: WSS, один JSON object на text frame, максимум 256 KiB UTF-8. Binary frames не поддерживаются в 0.1. Upload artifacts — отдельный авторизованный механизм по immutable IDs; его API будет определён до реализации Phase 5. Не отправлять diff/base64 больших файлов в frame.
+Transport: WSS, один JSON object на text frame, максимум 256 KiB UTF-8. Binary frames не поддерживаются в 0.1. Upload текстового patch — [отдельный HTTPS API](../architecture/PHASE5-bridge.md) по immutable ID. Не отправлять diff/base64 больших файлов в frame.
 
-Adapter provisioned заранее: agent_id, room_id, owner и permissions создаются через Room API/локальную настройку. `connect` не позволяет самостоятельно зарегистрировать identity или назначить роль. Authentication выполняется при handshake; payload не содержит bearer/API secrets.
+В Phase 5 `agent_id` равен `device_id`, выданному Host при входе в комнату. `connect` не позволяет самостоятельно зарегистрировать identity или назначить роль. Authentication выполняется при handshake и проверяется на каждой операции; payload не содержит bearer/API secrets.
 
 ## 2. Envelope
 
@@ -64,9 +64,9 @@ Capabilities: normalized specializations (без обязательного си
 
 ### ChangeSet
 
-`repository_id`, `base_commit`, `head_commit`, `branch`, `changed_files`, `artifact_ids`. Object IDs — 40 или 64 hex chars; host сверяет формат реального репозитория, наличие объектов, ancestry и соответствие diff. `branch` проходит git ref validation. Paths — repository-relative с `/`; схема отклоняет очевидный traversal, runtime проверяет canonical boundaries, case semantics, symlinks, `.git` и ограничения платформы.
+`repository_id`, `base_commit`, `head_commit`, `branch`, `changed_files`, `artifact_ids`. Object IDs — 40 или 64 hex chars. Native-адаптер OpenCode вычисляет эти данные из коммитов локального worktree и проверяет ancestry. Host проверяет форму SHA, ветку, границы путей и принадлежность артефакта попытке. Проверка объектов и точного diff по доверенному репозиторию на стороне Host относится к Phase 6.
 
-Changed_files — декларация для проверки, не доверенный источник истины. Host вычисляет реальный список из Git. Patch artifact проходит те же ограничения и никогда не применяется прямо в main/чужую dirty workspace.
+Changed_files — декларация для проверки. Patch отображается как текст и не применяется мостом. В scope текущей комнаты используется один стабильный идентификатор репозитория; регистрация нескольких репозиториев ожидает Phase 6.
 
 ## 5. Responses
 

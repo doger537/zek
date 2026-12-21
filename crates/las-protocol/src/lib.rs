@@ -3,6 +3,8 @@ use las_domain::{Counter, Role, RoomCommand};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+pub mod lasp;
+
 pub const MAX_FRAME: usize = 256 * 1024;
 pub const MAX_RESPONSE: usize = 8 * 1024 * 1024;
 

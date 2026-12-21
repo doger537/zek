@@ -107,11 +107,16 @@ async function exercisePool(peer) {
 
   await peer.getByText('Personal API — перенести результат из IDE вручную', { exact: true }).click();
   await peer.getByRole('textbox', { name: /^Результат из IDE/ }).fill('Передан только результат IDE');
-  await button(peer, 'Поделиться результатом в чате').click();
+  const handoff = button(peer, 'Поделиться результатом в чате');
+  assert.equal(await handoff.isEnabled(), true);
+  // The two native WebView2 windows can overlap: pointer focus may go to Host.
+  // Submit through the actual button handler, then verify receipt and Host data.
+  await handoff.evaluate((element) => element.click());
   await peer.getByText('Результат отправлен в чат выбранной комнаты.', { exact: true }).waitFor();
   await button(page, 'Локальные комнаты').click();
   await page.getByRole('button', { name: /^AI team/ }).click();
   await page.locator('.chat-message').getByText(/Передан только результат IDE/).waitFor();
+  assert.equal(await page.locator('.chat-message').filter({ hasText: 'Передан только результат IDE' }).count(), 1);
   assert.deepEqual(host.errors, []);
 }
 
@@ -265,6 +270,12 @@ try {
   assert.deepEqual(desktop.errors, []);
   assert.deepEqual(host.errors, []);
   console.log('PASS: AI Gateway, two-desktop shared pool, and Phase 4 from scoped Holst context to explicit publication, assignment, and contract revision. No paid provider called.');
+} catch (error) {
+  console.error('AI smoke: local provider request count:', requests.length);
+  for (const instance of [desktop, host]) {
+    if (instance) console.error('AI smoke: visible notices:', await instance.page.getByRole('alert').allTextContents().catch(() => []));
+  }
+  throw error;
 } finally {
   await desktop?.close();
   await host?.close();

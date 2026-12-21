@@ -1,7 +1,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod ai;
+mod bridge;
 mod development;
+mod integration;
+mod mcp;
 mod network;
 mod planning;
 mod rooms;
@@ -13,9 +16,18 @@ fn get_runtime_info() -> las_application::RuntimeInfo {
 }
 
 fn main() {
+    let mut args = std::env::args_os().skip(1);
+    if args.next().as_deref() == Some(std::ffi::OsStr::new("--lasp-mcp")) {
+        if mcp::serve(args).is_err() {
+            std::process::exit(1);
+        }
+        return;
+    }
     tauri::Builder::default()
         .manage(ai::gateway())
         .manage(development::Development::default())
+        .manage(integration::Integration::default())
+        .manage(bridge::Bridges::default())
         .setup(|app| {
             let directory = app.path().app_local_data_dir()?;
             #[cfg(debug_assertions)]
@@ -30,6 +42,23 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             planning::planning_generate,
             planning::planning_suggest,
+            bridge::bridge_task,
+            bridge::bridge_mcp_config,
+            bridge::bridge_control,
+            bridge::bridge_preview,
+            bridge::bridge_publish,
+            bridge::bridge_submissions,
+            integration::integration_prepare,
+            integration::integration_runs,
+            integration::integration_approve,
+            integration::conflicts::integration_conflicts,
+            integration::conflicts::integration_resolve,
+            integration::batch::integration_batch_options,
+            integration::batch::integration_batch_prepare,
+            integration::batch::integration_batch_runs,
+            integration::batch::integration_batch_approve,
+            integration::batch::conflicts::integration_batch_conflicts,
+            integration::batch::conflicts::integration_batch_resolve,
             get_runtime_info,
             rooms::list_local_rooms,
             rooms::create_local_room,

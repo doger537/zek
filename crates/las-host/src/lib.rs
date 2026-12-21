@@ -1,5 +1,6 @@
 //! HTTPS/WSS Room server. Native clients only; no arbitrary code execution.
 pub mod ai;
+mod bridge;
 pub mod identity;
 mod limits;
 use axum::{
@@ -134,6 +135,15 @@ pub async fn start_with_pool(
         .route("/api/v1/rooms/{room_id}/commands", post(command))
         .route("/api/v1/rooms/{room_id}/ai", post(ai::dispatch))
         .route("/api/v1/rooms/{room_id}/events", get(events))
+        .route("/api/v1/rooms/{room_id}/lasp", get(bridge::upgrade))
+        .route(
+            "/api/v1/rooms/{room_id}/lasp/artifacts",
+            post(bridge::upload),
+        )
+        .route(
+            "/api/v1/rooms/{room_id}/lasp/submissions/{task_id}",
+            get(bridge::submissions),
+        )
         .layer(DefaultBodyLimit::max(MAX_FRAME))
         .route(
             "/api/v1/rooms/{room_id}/workspace/files",

@@ -6,12 +6,14 @@ import { editable, isTask, loadWorkspace, statusLabel, type Source, type TaskEnt
 import { isDesktop } from './runtime';
 import { desktopDevelopment as api, developmentMessage, previewAddress, type Checkout, type Changes } from './development';
 import type { Answer, Profile } from './ai-types';
+import { BridgePanel, type Assignment, type BridgeRun } from './BridgePanel';
+import { IntegrationPanel } from './IntegrationPanel';
 import './development.css';
 
 type RoomSource = Source & { online: string[] };
 type Entry = { kind: 'user' | 'activity' | 'text'; text: string };
 type Active = { task: string; id?: string };
-type StartFields = { model: string; endpoint: string | null; key: string; prompt: string; contract: boolean; confirmed: boolean };
+type StartFields = { model: string; endpoint: string | null; key: string; prompt: string; contract: boolean; confirmed: boolean; bridge?: BridgeRun };
 const tabs = { prompt: 'Запрос', code: 'Код', diff: 'Diff' } as const;
 
 export function DevelopmentWorkspace({ visible, openBoard }: { visible: boolean; openBoard: () => void }) {
@@ -80,7 +82,7 @@ export function DevelopmentWorkspace({ visible, openBoard }: { visible: boolean;
     const item = tasks.find((value) => value.id === task)?.item.data.details;
     const context = item ? `Задача: ${item.title}\nОписание: ${item.description}\nКритерии: ${item.criteria}\n\nЗапрос пользователя:\n` : '';
     try {
-      const id = await api.run({ task, model: fields.model, endpoint: fields.endpoint, api_key: fields.key, prompt: context + fields.prompt, attach_contract: fields.contract, confirmed: fields.confirmed }, (event) => {
+      const id = await api.run({ task, model: fields.model, endpoint: fields.endpoint, api_key: fields.key, prompt: fields.bridge ? fields.prompt : context + fields.prompt, attach_contract: fields.contract, confirmed: fields.confirmed, bridge: fields.bridge }, (event) => {
         if (event.kind === 'finished') {
           append(task, { kind: 'activity', text: developmentMessage(event.status) });
           if (activeRef.current === job) { activeRef.current = null; setActive(null); }
@@ -120,7 +122,7 @@ export function DevelopmentWorkspace({ visible, openBoard }: { visible: boolean;
       <div className="dev-engine"><i className={engine ? 'is-online' : ''} /><span><b>OpenCode</b><small>{engine ? `CLI ${engine} · локально` : engine === null ? 'CLI не обнаружен' : 'Проверка CLI…'}</small></span></div>
     </aside>
 
-    {selected ? <TaskPanel key={selected.id} task={selected} engine={engine} editing={!!workspace && editable(workspace.role)} active={active} feed={feeds[selected.id] ?? []} start={start} /> : <section className="dev-center">
+    {selected && source && workspace ? <TaskPanel key={`${source.id}/${selected.id}`} task={selected} source={source} visible={visible} engine={engine} editing={editable(workspace.role)} actor={workspace.actor_id} role={workspace.role} active={active} feed={feeds[selected.id] ?? []} start={start} /> : <section className="dev-center">
       <header className="dev-panel-top"><strong>Запрос / Код / Diff</strong></header>
       <div className="dev-empty"><span aria-hidden="true">⌘</span><h2>Выбери задачу</h2>{!desktop && <p>Запусти desktop-приложение для работы с OpenCode.</p>}</div>
     </section>}
@@ -128,8 +130,10 @@ export function DevelopmentWorkspace({ visible, openBoard }: { visible: boolean;
   </div>;
 }
 
-function TaskPanel({ task, engine, editing, active, feed, start }: { task: TaskEntry; engine: string | null | undefined; editing: boolean; active: Active | null; feed: Entry[]; start: (task: string, fields: StartFields) => Promise<void> }) {
-  const [tab, setTab] = useState<keyof typeof tabs>('prompt');
+function TaskPanel({ task, source, visible, engine, editing, actor, role, active, feed, start }: { task: TaskEntry; source: Source; visible: boolean; engine: string | null | undefined; editing: boolean; actor: string; role: Workspace['role']; active: Active | null; feed: Entry[]; start: (task: string, fields: StartFields) => Promise<void> }) {
+  const [tab, setTab] = useState<keyof typeof tabs | 'bridge' | 'integration'>('prompt');
+  const [bridgeOpened, setBridgeOpened] = useState(false);
+  const [assignment, setAssignment] = useState<Assignment | null>(null);
   const [checkout, setCheckout] = useState<Checkout | null>(null);
   const [path, setPath] = useState('');
   const [binding, setBinding] = useState(false);
@@ -152,6 +156,8 @@ function TaskPanel({ task, engine, editing, active, feed, start }: { task: TaskE
   const wasRunning = useRef(false);
   const ownRun = active?.task === task.id ? active : null;
   const details = task.item.data.details;
+  const maySeeBridge = ['host', 'team_lead', 'reviewer'].includes(role) || (editing && details.assignee === actor);
+  const mayClaim = source.remote && editing && details.assignee === actor && ['ready', 'in_progress'].includes(task.item.data.status);
   const canRun = editing && !!engine && checkout?.linked && checkout.branch && !['main', 'master'].includes(checkout.branch);
 
   useEffect(() => {
@@ -189,7 +195,8 @@ function TaskPanel({ task, engine, editing, active, feed, start }: { task: TaskE
   async function run(event: FormEvent) {
     event.preventDefault();
     if (!canRun || !confirmed || active || !prompt.trim()) return;
-    const fields: StartFields = { model: model.trim(), endpoint: endpoint.trim() || null, key: key.current?.value.trim() ?? '', prompt: prompt.trim(), contract: attach, confirmed };
+    const bridge = assignment ? { connection: source.id, attempt: assignment.lease.attempt_id, approved_context: assignment.instructions } : undefined;
+    const fields: StartFields = { model: model.trim(), endpoint: endpoint.trim() || null, key: key.current?.value.trim() ?? '', prompt: prompt.trim(), contract: !bridge && attach, confirmed, bridge };
     if (!fields.key) { setError(developmentMessage('INVALID_KEY')); return; }
     if (key.current) key.current.value = '';
     setPrompt(''); setConfirmed(false); setError('');
@@ -212,7 +219,9 @@ function TaskPanel({ task, engine, editing, active, feed, start }: { task: TaskE
 
   return <section className="dev-center" aria-label="Редактор задачи">
     <header className="dev-panel-top dev-center-head"><div><small>ЗАДАЧА · {statusLabel(task.item.data.status)}</small><strong>{details.title}</strong></div><span className="dev-branch">⑂ {checkout?.branch || 'Нет ветки'}</span></header>
-    <div className="dev-center-nav"><div className="dev-segments" aria-label="Вкладки задачи">{Object.entries(tabs).map(([id, label]) => <button type="button" key={id} aria-pressed={tab === id} onClick={() => { setError(''); setTab(id as keyof typeof tabs); }}>{label}</button>)}</div>
+    <div className="dev-center-nav"><div className="dev-segments" aria-label="Вкладки задачи">{Object.entries(tabs).map(([id, label]) => <button type="button" key={id} aria-pressed={tab === id} onClick={() => { setError(''); setTab(id as keyof typeof tabs); }}>{label}</button>)}
+      {maySeeBridge && <button type="button" aria-pressed={tab === 'bridge'} onClick={() => { setError(''); setTab('bridge'); setBridgeOpened(true); }}>Мост</button>}
+      {!source.remote && role === 'host' && <button type="button" aria-pressed={tab === 'integration'} onClick={() => { setError(''); setTab('integration'); }}>Интеграция</button>}</div>
       <button type="button" className="dev-link" onClick={() => showSettings(!settings)}>{settings ? 'Скрыть настройки' : 'Подключение'}</button></div>
     {error && <p className="dev-error" role="alert">{error}</p>}
     {(!checkout || settings) && <div className="dev-connection">
@@ -230,7 +239,7 @@ function TaskPanel({ task, engine, editing, active, feed, start }: { task: TaskE
       </div>
       <form className="dev-composer" onSubmit={(event) => void run(event)}>
         <textarea aria-label="Запрос агенту" placeholder="Что нужно сделать в этой задаче?" rows={3} value={prompt} onChange={(event) => setPrompt(event.target.value)} disabled={!editing} />
-        <div className="dev-send-settings"><label>Ключ на один запуск<input aria-label="Ключ на один запуск" type="password" ref={key} autoComplete="off" disabled={!!active || !editing} /></label><label className="dev-check"><input type="checkbox" checked={attach} onChange={(event) => setAttach(event.target.checked)} />contract.json</label></div>
+         <div className="dev-send-settings"><label>Ключ на один запуск<input aria-label="Ключ на один запуск" type="password" ref={key} autoComplete="off" disabled={!!active || !editing} /></label>{assignment ? <span>Контекст взят из моста</span> : <label className="dev-check"><input type="checkbox" checked={attach} onChange={(event) => setAttach(event.target.checked)} />contract.json</label>}</div>
         <div className="dev-send-settings"><label className="dev-check"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />Доверяю папке и разрешаю отправить контекст модели</label>
           {ownRun ? <button type="button" disabled={!ownRun.id} onClick={() => ownRun.id && void api.stop(ownRun.id).catch((reason: unknown) => setError(developmentMessage(reason)))}>Стоп</button> : <button type="submit" disabled={!canRun || !!active || !model.trim() || !prompt.trim() || !confirmed}>Отправить ↑</button>}</div>
       </form>
@@ -245,6 +254,11 @@ function TaskPanel({ task, engine, editing, active, feed, start }: { task: TaskE
         {diff.text ? <pre>{diff.text.split('\n').map((line, i) => <span className={line.startsWith('+') ? 'diff-add' : line.startsWith('-') ? 'diff-remove' : line.startsWith('@@') ? 'diff-hunk' : ''} key={i}>{line}{'\n'}</span>)}</pre> : <p>В отслеживаемых файлах нет изменений.</p>}
         {diff.text && <div className="dev-review"><label className="dev-check"><input type="checkbox" checked={approveReview} onChange={(event) => setApproveReview(event.target.checked)} />Разрешить отправку diff модели из AI Gateway</label><button type="button" disabled={!editing || !!ownRun || reviewing || !approveReview} onClick={() => void reviewChanges()}>Отправить на ревью</button>{review && <pre>{review.text}</pre>}</div>}</> : <div className="dev-empty"><p>Подключи папку, чтобы посмотреть Git Diff.</p></div>}
     </div>}
+    {bridgeOpened && maySeeBridge && <div className="dev-bridge-pane" hidden={tab !== 'bridge'}>
+      <BridgePanel source={source} task={task} canClaim={mayClaim} assigned={assignment} running={!!active} visible={visible && tab === 'bridge'}
+        onAssignment={(value) => { setAssignment(value); setConfirmed(false); }} openPrompt={() => setTab('prompt')} />
+    </div>}
+    {tab === 'integration' && !source.remote && role === 'host' && <IntegrationPanel room={source.id} task={task.id} />}
   </section>;
 }
 

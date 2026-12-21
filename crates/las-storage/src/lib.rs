@@ -1,5 +1,6 @@
 //! SQLx implementation of the atomic room persistence port.
 pub mod ai;
+mod bridge;
 pub mod network;
 mod planning;
 mod workspace;

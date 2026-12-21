@@ -4,7 +4,7 @@
 
 Перед изменениями читать `README.md`, `docs/status.md` и документы соответствующего модуля. Исходные требования: `docs/requirements/master-prompt.txt`. Архитектурные решения: `docs/architecture/ADD.md`.
 
-Текущая работа: Phase 4, `docs/architecture/PHASE4-agents.md`; Phase 5 не начинать без отдельного указания. Ручная приёмка P1.6 отложена. Для Holst/Kanban читать `docs/architecture/PHASE2-workspace.md`, для Gateway — `docs/architecture/PHASE3-ai-gateway.md`, для storage/network — контракты Phase 1. Применённые SQL migrations не переписывать. Local owner binding — административная граница OS user. Network transport использует session-checked repository methods; `Principal` нельзя брать из renderer/network payload.
+Текущая работа: Phase 6, `docs/architecture/PHASE6-integration.md`; Phase 7 не начинать без отдельного указания. Ручная приёмка P1.6 отложена. Для Holst/Kanban читать `docs/architecture/PHASE2-workspace.md`, для Gateway — `docs/architecture/PHASE3-ai-gateway.md`, для storage/network — контракты Phase 1. Применённые SQL migrations не переписывать. Local owner binding — административная граница OS user. Network transport использует session-checked repository methods; `Principal` нельзя брать из renderer/network payload.
 
 ## Последовательность
 

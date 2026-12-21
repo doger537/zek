@@ -27,6 +27,7 @@ serde.workspace = true
 tokio = { workspace = true, features = ["fs"] }
 tempfile.workspace = true
 zeroize.workspace = true
+sha2.workspace = true
 url = "2"
 uuid.workspace = true
 tauri = { version = "2", features = ["unstable"] }

@@ -12,6 +12,9 @@ test('desktop IPC capability is local and restricted to explicit runtime/room co
   assert.equal(capability.windows, undefined);
   const commands = ['get_runtime_info', 'list_local_rooms', 'create_local_room', 'local_room_snapshot', 'local_workspace', 'local_attachment', 'execute_local_room_command', 'network_state', 'remote_workspace', 'remote_import_file', 'remote_attachment', 'start_host', 'stop_host', 'create_invitation', 'revoke_invitations', 'join_remote', 'remote_command', 'leave_remote', 'refresh_remote_session', 'forget_remote', 'ai_profile', 'save_ai_profile', 'forget_ai_profile', 'ask_ai', 'ai_settings', 'ai_pool'];
   commands.push('planning_generate', 'planning_suggest');
+  commands.push('bridge_task', 'bridge_mcp_config', 'bridge_control', 'bridge_preview', 'bridge_publish', 'bridge_submissions');
+  commands.push('integration_prepare', 'integration_runs', 'integration_approve', 'integration_conflicts', 'integration_resolve');
+  commands.push('integration_batch_options', 'integration_batch_prepare', 'integration_batch_runs', 'integration_batch_approve', 'integration_batch_conflicts', 'integration_batch_resolve');
   commands.push('development_engine', 'development_checkout', 'development_bind', 'development_files', 'development_read', 'development_diff', 'development_run', 'development_stop');
   commands.push('development_preview_open', 'development_preview_layout', 'development_preview_close');
   assert.deepEqual(capability.permissions, commands.map((command) => `allow-${command.replaceAll('_', '-')}`));

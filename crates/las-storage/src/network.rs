@@ -51,7 +51,7 @@ pub struct Authenticated {
     pub expires_at: i64,
 }
 
-async fn authenticated(
+pub(crate) async fn authenticated(
     conn: &mut SqliteConnection,
     credential: &str,
 ) -> Result<Authenticated, RoomError> {

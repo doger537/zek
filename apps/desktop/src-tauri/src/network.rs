@@ -53,6 +53,10 @@ pub struct NetworkService {
     initialized: OnceCell<()>,
 }
 impl NetworkService {
+    pub(crate) fn directory(&self) -> &std::path::Path {
+        &self.directory
+    }
+
     pub fn new(directory: PathBuf) -> Self {
         Self {
             ai_pool: las_host::ai::Broker::default(),
