@@ -279,9 +279,52 @@ async fn leased_bridge_resyncs_rechecks_permissions_and_retains_git_submission()
         "INVALID_MESSAGE"
     );
     changes["change_set"]["branch"] = json!("work/notes");
-    call(&mut bridge, &worker, Operation::SubmitChanges, changes)
+    let changes = call(&mut bridge, &worker, Operation::SubmitChanges, changes)
         .await
         .unwrap();
+    let review =
+        json!({"task_id":task_id,"attempt_id":attempt_id,"change_set_id":changes["resource_id"]});
+    let review_id = Uuid::new_v4();
+    let queued = bridge
+        .call(&worker, Operation::RequestReview, review_id, review.clone())
+        .await
+        .unwrap();
+    assert_eq!(
+        bridge
+            .call(&worker, Operation::RequestReview, review_id, review)
+            .await
+            .unwrap(),
+        queued
+    );
+    assert!(
+        store
+            .lasp_local_submissions(room.id, task_id)
+            .await
+            .unwrap()
+            .submissions[0]
+            .review_queued
+    );
+    let diagnostic_id = Uuid::new_v4();
+    let diagnostic = json!({"task_id":task_id,"attempt_id":attempt_id,"code":"TEST_ERROR","message":"PRIVATE_DIAGNOSTIC_TEXT_MUST_NOT_PERSIST"});
+    bridge
+        .call(
+            &worker,
+            Operation::ErrorReport,
+            diagnostic_id,
+            diagnostic.clone(),
+        )
+        .await
+        .unwrap();
+    bridge
+        .call(&worker, Operation::ErrorReport, diagnostic_id, diagnostic)
+        .await
+        .unwrap();
+    let count: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM lasp_diagnostics WHERE code='TEST_ERROR'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(count, 1);
     let summary = call(&mut bridge, &worker, Operation::SubmitResult, json!({"task_id":task_id,"attempt_id":attempt_id,"summary":"Edited notes","artifact_ids":[],"test_report_ids":[]})).await.unwrap();
     let complete =
         json!({"task_id":task_id,"attempt_id":attempt_id,"submission_id":summary["resource_id"]});

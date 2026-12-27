@@ -476,6 +476,47 @@ async fn read_batch(path: &Path) -> Result<BatchRecord> {
     serde_json::from_slice(&bytes).map_err(|_| "INTEGRATION_STORAGE")
 }
 
+pub(crate) async fn execution_candidate(
+    store: &LocalStore,
+    room: Uuid,
+    run: Uuid,
+    sha: &str,
+) -> Result<super::VerifiedCandidate> {
+    let workspace = host_workspace(store, room).await?;
+    let path = batch_path(store, room)?.join(run.to_string());
+    let record = read_batch(&path).await?;
+    let BatchOutcome::Ready { sha: actual, .. } = &record.batch.outcome else {
+        return Err("EXECUTION_CANDIDATE");
+    };
+    let repo = path.join("repo.git");
+    if record.batch.id != run
+        || actual != sha
+        || !current_inputs(store, room, &workspace, &record.inputs).await
+        || git::value(&repo, &["rev-parse", "--verify", CANDIDATE]).await? != sha
+    {
+        return Err("INTEGRATION_STALE");
+    }
+    let first = &record
+        .inputs
+        .first()
+        .ok_or("INTEGRATION_BATCH_SELECTION")?
+        .candidate;
+    Ok(super::VerifiedCandidate {
+        repo,
+        binding: serde_json::json!({"run":run,"sha":sha,"inputs":record.inputs}),
+        target_sha: first.target_sha.clone(),
+        target_branch: first.target_branch.clone(),
+        approved_by: record
+            .batch
+            .reviewed_by
+            .filter(|_| record.batch.reviewed_sha.as_deref() == Some(sha)),
+        contract: record
+            .inputs
+            .into_iter()
+            .find_map(|input| input.scope.contract.map(|(_, _, contract)| contract)),
+    })
+}
+
 #[tauri::command]
 pub async fn integration_batch_runs(
     room: Uuid,

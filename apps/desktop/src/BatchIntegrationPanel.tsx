@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { ConflictEditor } from './ConflictEditor';
+import { CheckPlanPanel } from './CheckPlanPanel';
 
 type Candidate = { selection: { task: string; run: string }; title: string; sha: string; directory: string; target_branch: string; target_sha: string };
 type Batch = {
@@ -95,6 +96,7 @@ export function BatchIntegrationPanel({ room, disabled, explain }: { room: strin
           <ConflictEditor<Batch> room={room} run={batch.id} disabled={locked || !batch.current} onResolved={update} explain={explain} />
         </> : <>
           <p>Итоговый SHA: <code>{batch.outcome.sha}</code></p>
+          <CheckPlanPanel room={room} run={batch.id} sha={batch.outcome.sha} current={batch.current} disabled={locked} />
           <details><summary>Diff общего кандидата</summary><pre>{batch.outcome.diff}</pre></details>
           {batch.reviewed_sha && <p>{batch.current ? 'Ревью пакета сохранено' : 'Историческое ревью пакета'} для <code>{batch.reviewed_sha}</code>.</p>}
           <label className="dev-check"><input type="checkbox" checked={review === batch.id} disabled={locked || !batch.current} onChange={(event) => setReview(event.target.checked ? batch.id : '')} />Проверил итоговый SHA пакета</label>

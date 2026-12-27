@@ -34,6 +34,10 @@ pub enum Operation {
     Heartbeat,
     CancelTask,
     ErrorReport,
+    TaskAvailable,
+    TaskCancelled,
+    SessionRevoked,
+    ResyncRequired,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -41,6 +45,7 @@ pub enum Operation {
 pub enum Kind {
     Request,
     Response,
+    Event,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -56,6 +61,8 @@ pub struct Frame {
     pub session_id: Option<Uuid>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub correlation_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub event_sequence: Option<las_domain::Counter>,
     pub operation: Operation,
     pub payload: Value,
 }
@@ -94,6 +101,7 @@ impl Frame {
             agent_id,
             session_id,
             correlation_id: None,
+            event_sequence: None,
             operation,
             payload,
         }
@@ -105,8 +113,33 @@ impl Frame {
             message_id: Uuid::new_v4(),
             session_id,
             correlation_id: Some(self.message_id),
+            event_sequence: None,
             payload,
             ..self.clone()
+        }
+    }
+
+    pub fn event(
+        room: Uuid,
+        device: Uuid,
+        session: Uuid,
+        id: Uuid,
+        sequence: las_domain::Counter,
+        operation: Operation,
+        payload: Value,
+    ) -> Self {
+        Self {
+            protocol: "lasp".into(),
+            version: "0.1".into(),
+            kind: Kind::Event,
+            message_id: id,
+            room_id: room,
+            agent_id: device,
+            session_id: Some(session),
+            correlation_id: None,
+            event_sequence: Some(sequence),
+            operation,
+            payload,
         }
     }
 
@@ -181,6 +214,8 @@ pub struct Submission {
     pub completed: bool,
     pub change_set: Option<ChangeSet>,
     pub patch: Option<String>,
+    #[serde(default)]
+    pub review_queued: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -216,7 +251,10 @@ mod tests {
                 Some("response") => {
                     Frame::decode(&wire.to_string(), Kind::Response).unwrap();
                 }
-                _ => (),
+                Some("event") => {
+                    Frame::decode(&wire.to_string(), Kind::Event).unwrap();
+                }
+                _ => panic!("unknown fixture kind"),
             }
         }
     }

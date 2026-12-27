@@ -16,8 +16,14 @@
     "allow-integration-runs", "allow-integration-approve", "allow-integration-conflicts",
     "allow-integration-resolve", "allow-integration-batch-options", "allow-integration-batch-prepare",
     "allow-integration-batch-runs", "allow-integration-batch-approve", "allow-integration-batch-conflicts",
-    "allow-integration-batch-resolve", "allow-development-engine", "allow-development-checkout",
-    "allow-development-bind", "allow-development-files", "allow-development-read",
+    "allow-integration-batch-resolve", "allow-execution-environment", "allow-execution-status",
+    "allow-execution-probe", "allow-execution-cancel", "allow-execution-cleanup",
+    "allow-execution-plan-prepare", "allow-execution-plans",
+    "allow-execution-run-start", "allow-execution-run-status", "allow-execution-run-cancel", "allow-execution-run-recover",
+    "allow-integration-review-result", "allow-integration-review-preview", "allow-integration-review-submit",
+    "allow-integration-publish-preview", "allow-integration-publish-apply", "allow-integration-publish-history", "allow-integration-publish-recover",
+    "allow-development-engine", "allow-development-checkout",
+    "allow-development-bind", "allow-development-unbind", "allow-development-files", "allow-development-read",
     "allow-development-diff", "allow-development-run", "allow-development-stop",
     "allow-development-preview-open", "allow-development-preview-layout", "allow-development-preview-close"
   ]

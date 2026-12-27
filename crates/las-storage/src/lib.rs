@@ -462,6 +462,14 @@ impl SqliteRoomRepository {
             &receipt,
         )
         .await?;
+        if matches!(
+            command,
+            RoomCommand::Workspace { .. }
+                | RoomCommand::RevokeMember { .. }
+                | RoomCommand::ChangeMemberRole { .. }
+        ) {
+            Self::capture_lasp_events(&mut tx, principal.room_id).await?;
+        }
         sqlx::query("INSERT INTO command_results (room_id, principal_id, command_id, canonical_request, result) VALUES (?, ?, ?, ?, ?)")
             .bind(principal.room_id.to_string()).bind(principal.member_id.to_string()).bind(command_id.to_string()).bind(request).bind(json(&receipt)?).execute(&mut *tx).await.map_err(storage)?;
         tx.commit().await.map_err(storage)?;

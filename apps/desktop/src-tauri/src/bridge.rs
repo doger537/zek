@@ -48,11 +48,22 @@ impl Link {
         id: Uuid,
         payload: Value,
     ) -> Result<Value, &'static str> {
-        self.bridge
-            .lock()
-            .await
-            .call(&self.client, operation, id, payload)
-            .await
+        let mut bridge = self.bridge.lock().await;
+        let attempt = payload
+            .get("attempt_id")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        let result = bridge.call(&self.client, operation, id, payload).await;
+        let cancelled = bridge.drain_events().iter().any(|event| {
+            event.operation == Operation::TaskCancelled
+                && attempt
+                    .as_deref()
+                    .is_some_and(|id| event.payload["attempt_id"].as_str() == Some(id))
+        });
+        if cancelled {
+            return Err("STALE_ATTEMPT");
+        }
+        result
     }
 
     async fn call(&self, operation: Operation, payload: Value) -> Result<Value, &'static str> {
@@ -60,11 +71,16 @@ impl Link {
     }
 
     pub(crate) async fn context(&self, task: Uuid, attempt: Uuid) -> Result<String, &'static str> {
-        self.bridge
-            .lock()
-            .await
-            .task_context(&self.client, task, attempt)
-            .await
+        let result = self
+            .call(
+                Operation::GetContext,
+                json!({"task_id":task,"attempt_id":attempt,"scope":["task","contracts"]}),
+            )
+            .await?;
+        result["instructions"]
+            .as_str()
+            .map(str::to_owned)
+            .ok_or("INVALID_RESPONSE")
     }
 
     pub(crate) async fn heartbeat(&self) -> Result<(), &'static str> {
@@ -361,10 +377,17 @@ pub async fn bridge_publish(
                 patch: preview.patch,
             })
             .await?;
+        let changes = link
+            .request(
+                Operation::SubmitChanges,
+                Uuid::new_v5(&attempt, b"changes"),
+                json!({"task_id":task,"attempt_id":attempt,"change_set":preview.change_set}),
+            )
+            .await?;
         link.request(
-            Operation::SubmitChanges,
-            Uuid::new_v5(&attempt, b"changes"),
-            json!({"task_id":task,"attempt_id":attempt,"change_set":preview.change_set}),
+            Operation::RequestReview,
+            Uuid::new_v5(&attempt, b"review"),
+            json!({"task_id":task,"attempt_id":attempt,"change_set_id":changes["resource_id"]}),
         )
         .await?;
     }

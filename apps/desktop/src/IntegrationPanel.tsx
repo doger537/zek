@@ -4,6 +4,8 @@ import type { Report } from './BridgePanel';
 import { developmentMessage } from './development';
 import { ConflictEditor } from './ConflictEditor';
 import { BatchIntegrationPanel } from './BatchIntegrationPanel';
+import { ExecutionPanel } from './ExecutionPanel';
+import { CheckPlanPanel } from './CheckPlanPanel';
 
 type Run = {
   id: string; created: number; submission: string; directory: string; source_branch: string; target_branch: string;
@@ -48,6 +50,7 @@ export function IntegrationPanel({ room, task }: { room: string; task: string })
   const [confirmed, setConfirmed] = useState(false);
   const [reviewedRun, setReviewedRun] = useState('');
   const [batchOpen, setBatchOpen] = useState(false);
+  const [executionOpen, setExecutionOpen] = useState(false);
 
   const read = () => Promise.all([
     invoke<Run[]>('integration_runs', { room, task }),
@@ -103,6 +106,9 @@ export function IntegrationPanel({ room, task }: { room: string; task: string })
     </form>
     {error && <p role="alert" className="dev-error">{error}</p>}
     <p className="dev-muted">Проектные тесты, сборка и публикация целевой ветки недоступны до подключения изолированного запуска.</p>
+    <details onToggle={(event) => setExecutionOpen(event.currentTarget.open)}><summary>Окружение проверок</summary>
+      {executionOpen && <ExecutionPanel room={room} />}
+    </details>
     {runs.map((run, index) => <details key={run.id} open={index === 0}>
       <summary>{run.outcome.state === 'ready' ? 'Интеграционный коммит' : 'Конфликт'} · {run.target_branch} · {new Date(run.created * 1000).toLocaleString()}</summary>
       <div className="dev-bridge-box">
@@ -114,6 +120,7 @@ export function IntegrationPanel({ room, task }: { room: string; task: string })
           <ConflictEditor<Run> room={room} task={task} run={run.id} disabled={busy || !run.current} onResolved={update} explain={explain} />
         </> : <>
           <p>SHA: <code>{run.outcome.sha}</code></p>
+          <CheckPlanPanel room={room} task={task} run={run.id} sha={run.outcome.sha} current={run.current} disabled={busy} />
           <details><summary>Diff интеграционного коммита</summary><pre>{run.outcome.diff}</pre></details>
           {run.reviewed_sha && <p>{run.current ? 'Ревью сохранено' : 'Историческое ревью'} для <code>{run.reviewed_sha}</code>.</p>}
           <label className="dev-check"><input type="checkbox" checked={reviewedRun === run.id} disabled={busy || !run.current} onChange={(event) => setReviewedRun(event.target.checked ? run.id : '')} />Проверил изменения этого SHA</label>

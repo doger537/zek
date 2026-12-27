@@ -19,7 +19,51 @@ pub mod conflicts;
 
 type Result<T> = std::result::Result<T, &'static str>;
 
-const CANDIDATE: &str = "refs/heads/studio/integration";
+pub(crate) const CANDIDATE: &str = "refs/heads/studio/integration";
+
+pub(crate) struct VerifiedCandidate {
+    pub repo: PathBuf,
+    pub binding: serde_json::Value,
+    pub target_sha: String,
+    pub target_branch: String,
+    pub approved_by: Option<Uuid>,
+    pub contract: Option<Contract>,
+}
+
+pub(crate) async fn execution_candidate(
+    store: &LocalStore,
+    room: Uuid,
+    task: Uuid,
+    run: Uuid,
+    sha: &str,
+) -> Result<VerifiedCandidate> {
+    let (_, scope) = room_scope(store, room, task).await?;
+    let path = runs_path(store, room, task)?.join(run.to_string());
+    let record = read_record(&path).await?;
+    let entry = &record.attempt;
+    let Outcome::Ready { sha: actual, .. } = &entry.outcome else {
+        return Err("EXECUTION_CANDIDATE");
+    };
+    let repo = path.join("repo.git");
+    if entry.id != run
+        || actual != sha
+        || !is_current(&record, &scope).await
+        || git::value(&repo, &["rev-parse", "--verify", CANDIDATE]).await? != sha
+    {
+        return Err("INTEGRATION_STALE");
+    }
+    Ok(VerifiedCandidate {
+        repo,
+        binding: serde_json::json!({"scope":scope,"sha":sha,"task":task,"run":run,"submission":entry.submission,
+        "directory":entry.directory,"source":entry.source_sha,"target":entry.target_sha,"source_branch":entry.source_branch,"target_branch":entry.target_branch}),
+        target_sha: entry.target_sha.clone(),
+        target_branch: entry.target_branch.clone(),
+        approved_by: entry
+            .reviewed_by
+            .filter(|_| entry.reviewed_sha.as_deref() == Some(sha)),
+        contract: scope.contract.map(|(_, _, contract)| contract),
+    })
+}
 
 #[derive(Default)]
 pub struct Integration(Mutex<()>);
@@ -79,7 +123,7 @@ struct Record {
     scope: Scope,
 }
 
-fn valid_branch(value: &str) -> bool {
+pub(crate) fn valid_branch(value: &str) -> bool {
     matches!(value, "main" | "master") || las_protocol::lasp::safe_branch(value)
 }
 
@@ -109,7 +153,7 @@ async fn branch_sha(root: &Path, branch: &str) -> Result<String> {
     Ok(sha.to_owned())
 }
 
-async fn ancestor(root: &Path, old: &str, new: &str) -> Result<bool> {
+pub(crate) async fn ancestor(root: &Path, old: &str, new: &str) -> Result<bool> {
     match git::run(root, &["merge-base", "--is-ancestor", old, new])
         .await?
         .1
@@ -120,7 +164,7 @@ async fn ancestor(root: &Path, old: &str, new: &str) -> Result<bool> {
     }
 }
 
-async fn check_diff(root: &Path, base: &str, head: &str) -> Result<Vec<String>> {
+pub(crate) async fn check_diff(root: &Path, base: &str, head: &str) -> Result<Vec<String>> {
     let raw = git_ok(
         root,
         &[
@@ -345,24 +389,7 @@ async fn finish_candidate(
     }
     check_diff(root, target, &sha).await?;
     check_contract(root, &sha, scope).await?;
-    let diff = git_ok(
-        root,
-        &[
-            "diff",
-            "--no-color",
-            "--no-renames",
-            "--no-ext-diff",
-            "--no-textconv",
-            target,
-            &sha,
-            "--",
-        ],
-        "INTEGRATION_MERGE",
-    )
-    .await?;
-    if diff.contains('\u{fffd}') || diff.lines().any(|line| line.starts_with("Binary files ")) {
-        return Err("GIT_PATH_RESTRICTED");
-    }
+    let diff = candidate_diff(root, target, &sha).await?;
     git_ok(
         root,
         &["update-ref", CANDIDATE, &sha],
@@ -372,13 +399,35 @@ async fn finish_candidate(
     Ok(Outcome::Ready { sha, diff })
 }
 
+pub(crate) async fn candidate_diff(root: &Path, target: &str, sha: &str) -> Result<String> {
+    let diff = git_ok(
+        root,
+        &[
+            "diff",
+            "--no-color",
+            "--no-renames",
+            "--no-ext-diff",
+            "--no-textconv",
+            target,
+            sha,
+            "--",
+        ],
+        "INTEGRATION_MERGE",
+    )
+    .await?;
+    if diff.contains('\u{fffd}') || diff.lines().any(|line| line.starts_with("Binary files ")) {
+        return Err("GIT_PATH_RESTRICTED");
+    }
+    Ok(diff)
+}
+
 async fn room_scope(store: &LocalStore, room: Uuid, task: Uuid) -> Result<(Uuid, Scope)> {
     let workspace = host_workspace(store, room).await?;
     let scope = workspace_scope(&workspace, task)?;
     Ok((workspace.actor_id, scope))
 }
 
-async fn host_workspace(
+pub(crate) async fn host_workspace(
     store: &LocalStore,
     room: Uuid,
 ) -> Result<las_domain::workspace::Workspace> {
