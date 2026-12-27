@@ -1,6 +1,6 @@
 # LASP — Local AI Studio Protocol 0.1
 
-**LASP 0.1.** Runtime первого инкремента и адаптер OpenCode описаны в [Phase 5](../architecture/PHASE5-bridge.md). Операции и события полной модели, выходящие за границы этого инкремента, остаются зарезервированными в контракте.
+**LASP 0.1.** Runtime запросов, ответов, событий и адаптеры описаны в [Phase 5](../architecture/PHASE5-bridge.md). Сохраняемый replay ограничен последними 512 событиями устройства. `request_review` подтверждает только постановку отправки в очередь; запуск pipeline относится к Phase 6.
 
 Машиночитаемая форма: `contracts/lasp/v0.1.schema.json` (JSON Schema draft-07). Примеры: `contracts/lasp/v0.1.examples.json`. Схема проверяет структуру; правила авторизации, размера в байтах, состояния, Git и leases проверяются приложением.
 
@@ -30,6 +30,8 @@ Transport: WSS, один JSON object на text frame, максимум 256 KiB U
 Request ID одновременно idempotency key в scope `(room_id, authenticated_principal, message_id)`; повтор использует тот же ID, operation и payload. После reconnect envelope session_id обновляется на текущую аутентифицированную сессию: это transport metadata, исключённая из fingerprint логической команды. Fingerprint охватывает protocol/version, room_id, agent_id, operation и канонический payload. Смена principal или payload не является retry той же команды. Новый connect handshake получает новый message_id. Response получает собственный message_id и correlation_id исходного request. Retry не является командой «повторно выполнить side effect».
 
 Request timestamp не применяется для принятия решений безопасности. Lease/session expiry оценивается часами host. Event sequences относятся к **потоку LASP-сессии/её возобновлению**, а не обязательно ко всем room events; пропуски допустимы. Сравнивать как целые, не JS Number.
+
+Текущий Host сохраняет sequence на устройство комнаты и допускает возобновление в пределах 24 часов и удерживаемого окна. Терминальное `session_revoked` для утратившего авторизацию сокета передаётся best-effort перед закрытием; оно не восстанавливает права и не переигрывается как отзыв новой разрешённой сессии. Внутри активного соединения `resync_required` требует свежей проекции; runtime клиента перечитывает разрешённые задачи перед следующей мутацией.
 
 ## 3. Negotiation и reconnect
 

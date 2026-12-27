@@ -24,9 +24,9 @@ export function DevelopmentWorkspace({ visible, openBoard }: { visible: boolean;
   const [taskId, setTaskId] = useState('');
   const [mine, setMine] = useState(false);
   const [engine, setEngine] = useState<string | null>();
-  const [active, setActive] = useState<Active | null>(null);
+  const [active, setActive] = useState<Record<string, Active>>({});
   const [feeds, setFeeds] = useState<Record<string, Entry[]>>({});
-  const activeRef = useRef<Active | null>(null);
+  const activeRef = useRef<Record<string, Active>>({});
   const roomRef = useRef(room);
   roomRef.current = room;
   const defaultSource = sources[0]?.id;
@@ -75,9 +75,14 @@ export function DevelopmentWorkspace({ visible, openBoard }: { visible: boolean;
   }
 
   async function start(task: string, fields: StartFields) {
-    if (activeRef.current) return;
+    if (activeRef.current[task] || Object.keys(activeRef.current).length >= 4) return;
     const job: Active = { task };
-    activeRef.current = job; setActive(job);
+    activeRef.current = { ...activeRef.current, [task]: job }; setActive(activeRef.current);
+    const finish = () => {
+      if (activeRef.current[task] !== job) return;
+      const next = { ...activeRef.current }; delete next[task];
+      activeRef.current = next; setActive(next);
+    };
     append(task, { kind: 'user', text: fields.prompt });
     const item = tasks.find((value) => value.id === task)?.item.data.details;
     const context = item ? `Задача: ${item.title}\nОписание: ${item.description}\nКритерии: ${item.criteria}\n\nЗапрос пользователя:\n` : '';
@@ -85,14 +90,14 @@ export function DevelopmentWorkspace({ visible, openBoard }: { visible: boolean;
       const id = await api.run({ task, model: fields.model, endpoint: fields.endpoint, api_key: fields.key, prompt: fields.bridge ? fields.prompt : context + fields.prompt, attach_contract: fields.contract, confirmed: fields.confirmed, bridge: fields.bridge }, (event) => {
         if (event.kind === 'finished') {
           append(task, { kind: 'activity', text: developmentMessage(event.status) });
-          if (activeRef.current === job) { activeRef.current = null; setActive(null); }
+          finish();
         } else if (event.kind === 'activity') append(task, { kind: 'activity', text: event.label });
         else append(task, { kind: 'text', text: event.text });
       });
-      if (activeRef.current === job) { const started = { ...job, id }; job.id = id; setActive(started); }
+      if (activeRef.current[task] === job) { job.id = id; setActive({ ...activeRef.current }); }
     } catch (reason) {
       append(task, { kind: 'activity', text: developmentMessage(reason) });
-      if (activeRef.current === job) { activeRef.current = null; setActive(null); }
+      finish();
     }
   }
 
@@ -114,6 +119,7 @@ export function DevelopmentWorkspace({ visible, openBoard }: { visible: boolean;
         </section>
         <section className="dev-queue"><h2>Очередь задач <small>{queued.length}</small></h2>
           <div className="dev-segments" aria-label="Фильтр задач"><button type="button" aria-pressed={!mine} onClick={() => setMine(false)}>Все</button><button type="button" aria-pressed={mine} onClick={() => setMine(true)}>Мои</button></div>
+          {Object.keys(active).length > 0 && <p role="status">Локальных запусков: {Object.keys(active).length}/4</p>}
           {queued.length === 0 && <p>Нет активных задач в этом списке.</p>}
           {queued.map((task) => <button key={task.id} className="dev-task" type="button" aria-pressed={task.id === taskId} onClick={() => setTaskId(task.id)}><i /><span><b>{task.item.data.details.title}</b><small>{statusLabel(task.item.data.status)}{task.item.data.details.tags.slice(0, 2).map((tag) => ` · #${tag}`).join('')}</small></span></button>)}
           <button className="dev-link" type="button" onClick={openBoard}>Перейти в Kanban ↗</button>
@@ -122,7 +128,7 @@ export function DevelopmentWorkspace({ visible, openBoard }: { visible: boolean;
       <div className="dev-engine"><i className={engine ? 'is-online' : ''} /><span><b>OpenCode</b><small>{engine ? `CLI ${engine} · локально` : engine === null ? 'CLI не обнаружен' : 'Проверка CLI…'}</small></span></div>
     </aside>
 
-    {selected && source && workspace ? <TaskPanel key={`${source.id}/${selected.id}`} task={selected} source={source} visible={visible} engine={engine} editing={editable(workspace.role)} actor={workspace.actor_id} role={workspace.role} active={active} feed={feeds[selected.id] ?? []} start={start} /> : <section className="dev-center">
+    {selected && source && workspace ? <TaskPanel key={`${source.id}/${selected.id}`} task={selected} source={source} visible={visible} engine={engine} editing={editable(workspace.role)} actor={workspace.actor_id} role={workspace.role} active={active[selected.id] ?? null} atCapacity={Object.keys(active).length >= 4} feed={feeds[selected.id] ?? []} start={start} /> : <section className="dev-center">
       <header className="dev-panel-top"><strong>Запрос / Код / Diff</strong></header>
       <div className="dev-empty"><span aria-hidden="true">⌘</span><h2>Выбери задачу</h2>{!desktop && <p>Запусти desktop-приложение для работы с OpenCode.</p>}</div>
     </section>}
@@ -130,7 +136,7 @@ export function DevelopmentWorkspace({ visible, openBoard }: { visible: boolean;
   </div>;
 }
 
-function TaskPanel({ task, source, visible, engine, editing, actor, role, active, feed, start }: { task: TaskEntry; source: Source; visible: boolean; engine: string | null | undefined; editing: boolean; actor: string; role: Workspace['role']; active: Active | null; feed: Entry[]; start: (task: string, fields: StartFields) => Promise<void> }) {
+function TaskPanel({ task, source, visible, engine, editing, actor, role, active, atCapacity, feed, start }: { task: TaskEntry; source: Source; visible: boolean; engine: string | null | undefined; editing: boolean; actor: string; role: Workspace['role']; active: Active | null; atCapacity: boolean; feed: Entry[]; start: (task: string, fields: StartFields) => Promise<void> }) {
   const [tab, setTab] = useState<keyof typeof tabs | 'bridge' | 'integration'>('prompt');
   const [bridgeOpened, setBridgeOpened] = useState(false);
   const [assignment, setAssignment] = useState<Assignment | null>(null);
@@ -194,7 +200,7 @@ function TaskPanel({ task, source, visible, engine, editing, actor, role, active
 
   async function run(event: FormEvent) {
     event.preventDefault();
-    if (!canRun || !confirmed || active || !prompt.trim()) return;
+    if (!canRun || !confirmed || active || atCapacity || !prompt.trim()) return;
     const bridge = assignment ? { connection: source.id, attempt: assignment.lease.attempt_id, approved_context: assignment.instructions } : undefined;
     const fields: StartFields = { model: model.trim(), endpoint: endpoint.trim() || null, key: key.current?.value.trim() ?? '', prompt: prompt.trim(), contract: !bridge && attach, confirmed, bridge };
     if (!fields.key) { setError(developmentMessage('INVALID_KEY')); return; }
@@ -227,6 +233,10 @@ function TaskPanel({ task, source, visible, engine, editing, actor, role, active
     {(!checkout || settings) && <div className="dev-connection">
       <form onSubmit={bind}><label>Папка Git worktree<input value={path} placeholder="D:\\projects\\task_login" onChange={(event) => setPath(event.target.value)} /></label><button type="submit" disabled={binding || !!active || !path.trim()}>Привязать</button></form>
       {checkout && <small>{checkout.linked ? 'Отдельный worktree' : 'Основной checkout: доступен только просмотр'} · {checkout.directory}</small>}
+      {checkout && <button type="button" className="secondary" disabled={binding || !!active} onClick={() => {
+        setBinding(true); setError('');
+        void api.unbind(task.id).then(() => { setCheckout(null); setFile(''); setCode(''); setDiff(null); setConfirmed(false); }, (reason: unknown) => setError(developmentMessage(reason))).finally(() => setBinding(false));
+      }}>Отвязать worktree</button>}
       <label>Модель OpenCode<input value={model} placeholder="openai/gpt-4.1-mini" onChange={(event) => { setModel(event.target.value); setConfirmed(false); }} /></label>
       {model.startsWith('studio/') && <label>Базовый URL совместимого API<input value={endpoint} placeholder="http://127.0.0.1:11434/v1" onChange={(event) => { setEndpoint(event.target.value); setConfirmed(false); }} /></label>}
     </div>}
@@ -241,7 +251,7 @@ function TaskPanel({ task, source, visible, engine, editing, actor, role, active
         <textarea aria-label="Запрос агенту" placeholder="Что нужно сделать в этой задаче?" rows={3} value={prompt} onChange={(event) => setPrompt(event.target.value)} disabled={!editing} />
          <div className="dev-send-settings"><label>Ключ на один запуск<input aria-label="Ключ на один запуск" type="password" ref={key} autoComplete="off" disabled={!!active || !editing} /></label>{assignment ? <span>Контекст взят из моста</span> : <label className="dev-check"><input type="checkbox" checked={attach} onChange={(event) => setAttach(event.target.checked)} />contract.json</label>}</div>
         <div className="dev-send-settings"><label className="dev-check"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />Доверяю папке и разрешаю отправить контекст модели</label>
-          {ownRun ? <button type="button" disabled={!ownRun.id} onClick={() => ownRun.id && void api.stop(ownRun.id).catch((reason: unknown) => setError(developmentMessage(reason)))}>Стоп</button> : <button type="submit" disabled={!canRun || !!active || !model.trim() || !prompt.trim() || !confirmed}>Отправить ↑</button>}</div>
+          {ownRun ? <button type="button" disabled={!ownRun.id} onClick={() => ownRun.id && void api.stop(ownRun.id).catch((reason: unknown) => setError(developmentMessage(reason)))}>Стоп</button> : <button type="submit" disabled={!canRun || !!active || atCapacity || !model.trim() || !prompt.trim() || !confirmed}>Отправить ↑</button>}</div>
       </form>
     </>}
 

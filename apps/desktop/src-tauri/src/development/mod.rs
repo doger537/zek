@@ -1,4 +1,5 @@
 mod agent;
+mod bindings;
 pub(crate) mod git;
 pub mod preview;
 
@@ -20,16 +21,30 @@ pub struct Development {
 
 #[derive(Default)]
 struct Inner {
-    checkouts: HashMap<Uuid, git::Checkout>,
+    checkouts: bindings::Bindings,
     sessions: HashMap<(Uuid, String), String>,
     scratch: Option<tempfile::TempDir>,
-    active: Option<Active>,
+    active: HashMap<Uuid, Active>,
 }
 
 struct Active {
     id: Uuid,
     task: Uuid,
     stop: Option<oneshot::Sender<()>>,
+}
+
+const MAX_RUNS: usize = 4;
+
+impl Inner {
+    fn check_slot(&self, task: Uuid) -> Result<(), &'static str> {
+        if self.active.values().any(|run| run.task == task) {
+            return Err("RUN_ACTIVE");
+        }
+        if self.active.len() >= MAX_RUNS {
+            return Err("RUN_CAPACITY");
+        }
+        Ok(())
+    }
 }
 
 #[tauri::command]
@@ -47,22 +62,43 @@ pub async fn development_checkout(
 
 #[tauri::command]
 pub async fn development_bind(
+    app: AppHandle,
     state: State<'_, Development>,
     task: Uuid,
     directory: PathBuf,
 ) -> Result<git::Checkout, &'static str> {
     let checkout = git::inspect(directory).await?;
     let mut inner = state.inner.lock().await;
-    if inner.active.as_ref().is_some_and(|run| run.task == task) {
+    if inner.active.values().any(|run| run.task == task) {
         return Err("RUN_ACTIVE");
     }
-    if inner.checkouts.get(&task).is_some_and(|previous| {
+    let changed = inner.checkouts.get(&task).is_some_and(|previous| {
         previous.directory != checkout.directory || previous.branch != checkout.branch
-    }) {
+    });
+    let locks = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|_| "WORKTREE_LOCK_UNAVAILABLE")?
+        .join("worktree-locks");
+    inner.checkouts.bind(task, checkout.clone(), &locks)?;
+    if changed {
         inner.sessions.retain(|(id, _), _| *id != task);
     }
-    inner.checkouts.insert(task, checkout.clone());
     Ok(checkout)
+}
+
+#[tauri::command]
+pub async fn development_unbind(
+    state: State<'_, Development>,
+    task: Uuid,
+) -> Result<(), &'static str> {
+    let mut inner = state.inner.lock().await;
+    if inner.active.values().any(|run| run.task == task) {
+        return Err("RUN_ACTIVE");
+    }
+    inner.checkouts.remove(&task);
+    inner.sessions.retain(|(id, _), _| *id != task);
+    Ok(())
 }
 
 pub(crate) async fn directory(state: &Development, task: Uuid) -> Result<PathBuf, &'static str> {
@@ -147,17 +183,15 @@ pub async fn development_run(
         return Err("PLATFORM_UNVERIFIED");
     }
     let engine_model = agent::Model::new(model.clone(), endpoint.as_deref())?;
+    state.inner.lock().await.check_slot(task)?;
     let checkout = git::inspect(directory(&state, task).await?).await?;
-    if !checkout.linked
-        || checkout.branch.is_empty()
-        || matches!(checkout.branch.as_str(), "main" | "master")
-    {
+    if !checkout.linked || !las_protocol::lasp::safe_branch(&checkout.branch) {
         return Err("LINKED_WORKTREE_REQUIRED");
     }
     if agent::protected_git_config(&checkout.directory) {
         return Err("EXTERNAL_PROJECT_CONFIG");
     }
-    git::reject_process_filters(&checkout.directory).await?;
+    let head = git::require_clean(&checkout).await?;
     let lease = if let Some(lease) = bridge {
         if attach_contract {
             return Err("INVALID_BRIDGE_SCOPE");
@@ -194,12 +228,19 @@ pub async fn development_run(
         prompt.push_str(&contract);
     }
     let mut inner = state.inner.lock().await;
-    if inner.active.is_some() {
-        return Err("RUN_ACTIVE");
-    }
+    inner.check_slot(task)?;
     if !inner.checkouts.get(&task).is_some_and(|bound| {
-        bound.directory == checkout.directory && bound.branch == checkout.branch
+        bound.directory == checkout.directory
+            && bound.branch == checkout.branch
+            && bound.identity == checkout.identity
     }) {
+        return Err("CHECKOUT_CHANGED");
+    }
+    let current = git::inspect(checkout.directory.clone()).await?;
+    if current.identity != checkout.identity
+        || current.branch != checkout.branch
+        || git::require_clean(&current).await? != head
+    {
         return Err("CHECKOUT_CHANGED");
     }
     if inner.scratch.is_none() {
@@ -232,11 +273,14 @@ pub async fn development_run(
         ),
     );
     let session = inner.sessions.get(&session_key).cloned();
-    inner.active = Some(Active {
+    inner.active.insert(
         id,
-        task,
-        stop: Some(stop),
-    });
+        Active {
+            id,
+            task,
+            stop: Some(stop),
+        },
+    );
     let owner = state.inner.clone();
     drop(inner);
     tauri::async_runtime::spawn(async move {
@@ -271,7 +315,7 @@ pub async fn development_run(
                             .lock()
                             .await
                             .active
-                            .as_mut()
+                            .get_mut(&id)
                             .filter(|run| run.id == id)
                             .and_then(|run| run.stop.take());
                         if let Some(stop) = stop {
@@ -302,7 +346,7 @@ pub async fn development_run(
         if let Some(session) = session {
             inner.sessions.insert(session_key, session);
         }
-        inner.active = None;
+        inner.active.remove(&id);
     });
     Ok(id)
 }
@@ -315,10 +359,60 @@ pub async fn development_stop(
     let mut inner = state.inner.lock().await;
     let stop = inner
         .active
-        .as_mut()
+        .get_mut(&run)
         .filter(|active| active.id == run)
         .and_then(|active| active.stop.take())
         .ok_or("NO_ACTIVE_RUN")?;
     let _ = stop.send(());
     Ok(())
+}
+
+#[cfg(test)]
+mod run_tests {
+    use super::*;
+
+    #[test]
+    fn parallel_capacity_is_per_task_and_stop_is_per_run() {
+        let mut inner = Inner::default();
+        let mut receivers = Vec::new();
+        for _ in 0..MAX_RUNS {
+            let task = Uuid::new_v4();
+            let id = Uuid::new_v4();
+            inner.check_slot(task).unwrap();
+            let (stop, receiver) = oneshot::channel();
+            receivers.push((id, receiver));
+            inner.active.insert(
+                id,
+                Active {
+                    id,
+                    task,
+                    stop: Some(stop),
+                },
+            );
+            assert_eq!(inner.check_slot(task).unwrap_err(), "RUN_ACTIVE");
+        }
+        assert_eq!(
+            inner.check_slot(Uuid::new_v4()).unwrap_err(),
+            "RUN_CAPACITY"
+        );
+        let (id, first) = &mut receivers[0];
+        inner
+            .active
+            .get_mut(id)
+            .unwrap()
+            .stop
+            .take()
+            .unwrap()
+            .send(())
+            .unwrap();
+        first.try_recv().unwrap();
+        for (_, receiver) in receivers.iter_mut().skip(1) {
+            assert!(matches!(
+                receiver.try_recv(),
+                Err(oneshot::error::TryRecvError::Empty)
+            ));
+        }
+        inner.active.remove(&receivers[0].0);
+        inner.check_slot(Uuid::new_v4()).unwrap();
+    }
 }

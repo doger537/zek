@@ -22,6 +22,8 @@ use crate::{
 type BridgeResult<T> = Result<T, &'static str>;
 const ACCEPTED: &str = "accepted";
 
+mod events;
+
 fn internal<T>(result: Result<T, impl std::fmt::Debug>) -> BridgeResult<T> {
     result.map_err(|_| "INTERNAL")
 }
@@ -195,10 +197,7 @@ impl SqliteRoomRepository {
 
     pub async fn lasp_request(&self, credential: &str, frame: &Frame) -> BridgeResult<Value> {
         use Operation::*;
-        let writes = !matches!(
-            frame.operation,
-            Connect | Heartbeat | GetTasks | GetContext | RequestReview | ErrorReport
-        );
+        let writes = !matches!(frame.operation, Connect | Heartbeat | GetTasks | GetContext);
         let mut tx = if writes {
             internal(self.writer().await)?
         } else {
@@ -211,7 +210,6 @@ impl SqliteRoomRepository {
         match frame.operation {
             Connect => return Err("INVALID_STATE"),
             Heartbeat => return Ok(json!({"status":ACCEPTED})),
-            RequestReview | ErrorReport => return Err("INVALID_STATE"),
             _ => {}
         }
         let room = frame.room_id.to_string();
@@ -231,6 +229,9 @@ impl SqliteRoomRepository {
         }
         let scope = Scope::load(&mut tx, &room).await?;
         let response = dispatch(&mut tx, &auth, &scope, frame).await?;
+        if writes {
+            events::capture_room(&mut tx, frame.room_id).await?;
+        }
         if writes {
             internal(sqlx::query("INSERT INTO lasp_receipts(room_id,device_id,message_id,fingerprint,response) VALUES(?,?,?,?,?)")
                 .bind(&room).bind(&device).bind(&command).bind(&fingerprint).bind(response.to_string()).execute(&mut *tx).await)?;
@@ -370,7 +371,7 @@ impl SqliteRoomRepository {
                 });
             }
         }
-        let rows = internal(sqlx::query("SELECT r.*,a.patch FROM lasp_results r LEFT JOIN lasp_artifacts a ON a.room_id=r.room_id AND a.attempt_id=r.attempt_id AND r.change_id IS NOT NULL WHERE r.room_id=? AND r.task_id=? ORDER BY r.rowid DESC LIMIT 4")
+        let rows = internal(sqlx::query("SELECT r.*,a.patch,EXISTS(SELECT 1 FROM lasp_review_queue q WHERE q.room_id=r.room_id AND q.attempt_id=r.attempt_id AND q.state='queued') AS review_queued FROM lasp_results r LEFT JOIN lasp_artifacts a ON a.room_id=r.room_id AND a.attempt_id=r.attempt_id AND r.change_id IS NOT NULL WHERE r.room_id=? AND r.task_id=? ORDER BY r.rowid DESC LIMIT 4")
             .bind(&room).bind(task.to_string()).fetch_all(&mut *tx).await)?;
         let submissions = rows
             .into_iter()
@@ -386,6 +387,7 @@ impl SqliteRoomRepository {
                         contract.as_deref().map(serde_json::from_str).transpose(),
                     )?,
                     patch: internal(row.try_get("patch"))?,
+                    review_queued: internal(row.try_get("review_queued"))?,
                 })
             })
             .collect::<BridgeResult<_>>()?;
@@ -469,7 +471,7 @@ async fn start_attempt(
     }
     let rows: Vec<Attempt> = internal(sqlx::query_as("SELECT * FROM lasp_attempts WHERE room_id=? AND device_id=? AND state='active' AND expires_at>?")
         .bind(&room).bind(auth.device_id.to_string()).bind(at).fetch_all(&mut *conn).await)?;
-    if rows.iter().any(|row| scope.current(row, member)) {
+    if rows.iter().filter(|row| scope.current(row, member)).count() >= 4 {
         return Err("CONFLICT");
     }
     let count: i64 = internal(
@@ -502,6 +504,7 @@ async fn dispatch(
     match frame.operation {
         GetTasks => return tasks_page(conn, auth, scope, frame).await,
         TaskStarted => return start_attempt(conn, auth, scope, frame.payload()?).await,
+        ErrorReport => return diagnostic(conn, auth, scope, frame).await,
         _ => {}
     }
     let key: AttemptKey = frame.payload()?;
@@ -519,6 +522,28 @@ async fn dispatch(
             Ok(json!({"status":ACCEPTED,"lease_expires_at":expires(deadline)?}))
         }
         SubmitChanges | SubmitResult => submit(conn, auth, key, frame).await,
+        RequestReview => {
+            let change: Uuid = serde_json::from_value(frame.payload["change_set_id"].clone())
+                .map_err(|_| "INVALID_MESSAGE")?;
+            let exists: bool = internal(sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM lasp_results WHERE room_id=? AND attempt_id=? AND change_id=?)")
+                .bind(&room).bind(&attempt_id).bind(change.to_string()).fetch_one(&mut *conn).await)?;
+            if !exists {
+                return Err("NOT_FOUND");
+            }
+            let id = Uuid::new_v4();
+            internal(sqlx::query("INSERT INTO lasp_review_queue(room_id,attempt_id,change_id,id) VALUES(?,?,?,?) ON CONFLICT DO NOTHING")
+                .bind(&room).bind(&attempt_id).bind(change.to_string()).bind(id.to_string()).execute(&mut *conn).await)?;
+            let id: String = internal(
+                sqlx::query_scalar(
+                    "SELECT id FROM lasp_review_queue WHERE room_id=? AND attempt_id=?",
+                )
+                .bind(&room)
+                .bind(&attempt_id)
+                .fetch_one(conn)
+                .await,
+            )?;
+            Ok(json!({"status":ACCEPTED,"resource_id":id}))
+        }
         TaskCompleted => {
             let submission: Uuid = serde_json::from_value(frame.payload["submission_id"].clone())
                 .map_err(|_| "INVALID_MESSAGE")?;
@@ -552,6 +577,30 @@ async fn dispatch(
         }
         _ => Err("INVALID_STATE"),
     }
+}
+
+async fn diagnostic(
+    conn: &mut SqliteConnection,
+    auth: &Authenticated,
+    scope: &Scope,
+    frame: &Frame,
+) -> BridgeResult<Value> {
+    let key = if frame.payload.get("task_id").is_some() {
+        let key: AttemptKey = frame.payload()?;
+        require_attempt(conn, auth, scope, &key).await?;
+        Some(key)
+    } else {
+        None
+    };
+    let message = frame.payload["message"].as_str().ok_or("INVALID_MESSAGE")?;
+    bounded(message, 2000)?;
+    let code = frame.payload["code"].as_str().ok_or("INVALID_MESSAGE")?;
+    internal(sqlx::query("INSERT INTO lasp_diagnostics(room_id,device_id,message_id,code,task_id,attempt_id,created_at) VALUES(?,?,?,?,?,?,?)")
+        .bind(frame.room_id.to_string()).bind(auth.device_id.to_string()).bind(frame.message_id.to_string()).bind(code)
+        .bind(key.as_ref().map(|key| key.task_id.to_string())).bind(key.map(|key| key.attempt_id.to_string())).bind(now()).execute(&mut *conn).await)?;
+    internal(sqlx::query("DELETE FROM lasp_diagnostics WHERE room_id=? AND device_id=? AND rowid NOT IN (SELECT rowid FROM lasp_diagnostics WHERE room_id=? AND device_id=? ORDER BY rowid DESC LIMIT 100)")
+        .bind(frame.room_id.to_string()).bind(auth.device_id.to_string()).bind(frame.room_id.to_string()).bind(auth.device_id.to_string()).execute(conn).await)?;
+    Ok(json!({"status":ACCEPTED}))
 }
 
 fn context(

@@ -10,7 +10,7 @@ type Patch = { change_set: ChangeSet; patch: string; fingerprint: string };
 type McpLaunch = { command: string; args: string[] };
 export type Report = {
   active: { lease_expires_at: string; progress: number | null; message: string | null } | null;
-  submissions: { id: string; member_id: string; summary: string; completed: boolean; change_set: ChangeSet | null; patch: string | null }[];
+  submissions: { id: string; member_id: string; summary: string; completed: boolean; change_set: ChangeSet | null; patch: string | null; review_queued?: boolean }[];
 };
 
 type Props = {
@@ -176,6 +176,7 @@ function BridgeResults({ source, task }: { source: Source; task: string }) {
     {report && !report.active && report.submissions.length === 0 && <p>Результатов и активных попыток пока нет.</p>}
     {report?.submissions.map((result) => <article className="dev-bridge-box" key={result.id}>
       <strong>{result.completed ? 'Отправлено на проверку' : 'Незавершённая отправка'}</strong>
+      {result.review_queued && <p>Заявка на ревью в очереди. Автоматические проверки ещё не выполнены.</p>}
       {result.summary && <p className="dev-bridge-summary">{result.summary}</p>}
       {result.change_set && <><code>{result.change_set.branch} · {result.change_set.head_commit}</code><p>{result.change_set.changed_files.join(', ')}</p></>}
       {result.patch && <details><summary>Полученный Git diff</summary><pre>{result.patch}</pre></details>}

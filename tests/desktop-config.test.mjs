@@ -15,7 +15,12 @@ test('desktop IPC capability is local and restricted to explicit runtime/room co
   commands.push('bridge_task', 'bridge_mcp_config', 'bridge_control', 'bridge_preview', 'bridge_publish', 'bridge_submissions');
   commands.push('integration_prepare', 'integration_runs', 'integration_approve', 'integration_conflicts', 'integration_resolve');
   commands.push('integration_batch_options', 'integration_batch_prepare', 'integration_batch_runs', 'integration_batch_approve', 'integration_batch_conflicts', 'integration_batch_resolve');
-  commands.push('development_engine', 'development_checkout', 'development_bind', 'development_files', 'development_read', 'development_diff', 'development_run', 'development_stop');
+  commands.push('execution_environment', 'execution_status', 'execution_probe', 'execution_cancel', 'execution_cleanup');
+  commands.push('execution_plan_prepare', 'execution_plans');
+  commands.push('execution_run_start', 'execution_run_status', 'execution_run_cancel', 'execution_run_recover');
+  commands.push('integration_review_result', 'integration_review_preview', 'integration_review_submit');
+  commands.push('integration_publish_preview', 'integration_publish_apply', 'integration_publish_history', 'integration_publish_recover');
+  commands.push('development_engine', 'development_checkout', 'development_bind', 'development_unbind', 'development_files', 'development_read', 'development_diff', 'development_run', 'development_stop');
   commands.push('development_preview_open', 'development_preview_layout', 'development_preview_close');
   assert.deepEqual(capability.permissions, commands.map((command) => `allow-${command.replaceAll('_', '-')}`));
   assert.equal(capability.remote, undefined);

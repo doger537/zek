@@ -62,11 +62,35 @@ async fn serve(mut socket: WebSocket, app: App, credential: String, room: Uuid, 
     let mut last = Instant::now();
     let mut window = last;
     let mut requests = 0_u32;
+    let mut after = las_domain::Counter::ZERO;
+    let mut ticker = tokio::time::interval(Duration::from_secs(1));
+    ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
         let idle = Duration::from_secs(if session.is_some() { 20 } else { 6 });
         let remaining = idle.saturating_sub(last.elapsed());
         let message = tokio::select! {
             _ = stop.changed() => break,
+            _ = ticker.tick(), if session.is_some() => {
+                if last.elapsed() >= Duration::from_secs(20) { break; }
+                let Some(session) = session else { break; };
+                match app.store.lasp_events(room, &credential, session, after).await {
+                    Ok(events) => {
+                        for event in events {
+                            if !send(&mut socket, &event).await { return; }
+                            if let Some(sequence) = event.event_sequence { after = sequence; }
+                        }
+                    }
+                    Err(code) => {
+                        if !matches!(code, "RESYNC_REQUIRED" | "UNAUTHENTICATED" | "FORBIDDEN") { break; }
+                        let operation = if code == "RESYNC_REQUIRED" { Operation::ResyncRequired } else { Operation::SessionRevoked };
+                        let Ok(sequence) = after.next() else { break; };
+                        let event = Frame::event(room, device, session, Uuid::new_v4(), sequence, operation, json!({"reason":"Event stream requires a new authenticated connection"}));
+                        send(&mut socket, &event).await;
+                        break;
+                    }
+                }
+                continue;
+            },
             value = tokio::time::timeout(remaining, socket.recv()) => value,
         };
         let Ok(Some(Ok(message))) = message else {
@@ -100,12 +124,15 @@ async fn serve(mut socket: WebSocket, app: App, credential: String, room: Uuid, 
                 .is_some_and(|versions| versions.iter().any(|v| v == "0.1"))
             {
                 request.response(None, lasp::rejected("UNSUPPORTED_VERSION"))
-            } else if let Err(code) = app.store.lasp_identity(room, &credential).await {
-                request.response(None, lasp::rejected(code))
             } else {
-                session = Some(Uuid::new_v4());
-                request.response(session, json!({"status":"accepted","negotiated_version":"0.1","heartbeat_interval_seconds":lasp::HEARTBEAT_SECONDS,"max_frame_bytes":MAX_FRAME,
-                    "resume_status":if request.payload.get("resume_session_id").is_some() {"resync_required"} else {"new"}}))
+                match app.store.lasp_connect(&credential, &request).await {
+                    Ok(connected) => {
+                        session = Some(connected.session);
+                        after = connected.after;
+                        request.response(session, json!({"status":"accepted","negotiated_version":"0.1","heartbeat_interval_seconds":lasp::HEARTBEAT_SECONDS,"max_frame_bytes":MAX_FRAME,"resume_status":connected.resume_status}))
+                    }
+                    Err(code) => request.response(None, lasp::rejected(code)),
+                }
             }
         } else {
             let payload = match tokio::time::timeout(
@@ -145,6 +172,21 @@ async fn serve(mut socket: WebSocket, app: App, credential: String, room: Uuid, 
         }
         last = Instant::now();
     }
+}
+
+async fn send(socket: &mut WebSocket, frame: &Frame) -> bool {
+    let Ok(text) = serde_json::to_string(frame) else {
+        return false;
+    };
+    text.len() <= MAX_FRAME
+        && matches!(
+            tokio::time::timeout(
+                Duration::from_secs(5),
+                socket.send(Message::Text(text.into()))
+            )
+            .await,
+            Ok(Ok(()))
+        )
 }
 
 pub(crate) async fn upload(

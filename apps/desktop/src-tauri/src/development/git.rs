@@ -33,6 +33,55 @@ pub(crate) async fn run_input(
     args: &[&str],
     input: Option<&[u8]>,
 ) -> Result<(String, i32), &'static str> {
+    let (bytes, code) = run_bytes(root, args, input, MAX_TEXT).await?;
+    Ok((String::from_utf8_lossy(&bytes).into_owned(), code))
+}
+
+/// Bounded raw object reads preserve binary blobs; never check them out on Host.
+pub(crate) async fn run_bytes(
+    root: &Path,
+    args: &[&str],
+    input: Option<&[u8]>,
+    limit: usize,
+) -> Result<(Vec<u8>, i32), &'static str> {
+    let mut command = command(root, args, input.is_some())?;
+    let mut child = command.spawn().map_err(|_| "GIT_UNAVAILABLE")?;
+    let stdout = child.stdout.take().ok_or("GIT_UNAVAILABLE")?;
+    let stdin = child.stdin.take();
+    let result = tokio::time::timeout(Duration::from_secs(8), async {
+        let mut data = Vec::new();
+        let read = async {
+            stdout
+                .take(limit as u64 + 1)
+                .read_to_end(&mut data)
+                .await
+                .map_err(|_| "GIT_FAILED")?;
+            Ok::<_, &'static str>(())
+        };
+        let write = async {
+            if let (Some(mut stdin), Some(input)) = (stdin, input) {
+                stdin.write_all(input).await.map_err(|_| "GIT_FAILED")?;
+                stdin.shutdown().await.map_err(|_| "GIT_FAILED")?;
+            }
+            Ok::<_, &'static str>(())
+        };
+        tokio::try_join!(read, write)?;
+        if data.len() > limit {
+            return Err("GIT_LIMIT");
+        }
+        let status = child.wait().await.map_err(|_| "GIT_FAILED")?;
+        Ok((data, status.code().unwrap_or(-1)))
+    })
+    .await
+    .map_err(|_| "GIT_TIMEOUT")??;
+    Ok(result)
+}
+
+pub(crate) fn command(
+    root: &Path,
+    args: &[&str],
+    piped_stdin: bool,
+) -> Result<Command, &'static str> {
     let path = std::env::var_os("PATH").ok_or("GIT_UNAVAILABLE")?;
     let file = if cfg!(windows) { "git.exe" } else { "git" };
     let program = std::env::split_paths(&path)
@@ -74,46 +123,14 @@ pub(crate) async fn run_input(
         .env("GIT_NO_LAZY_FETCH", "1")
         .env("GIT_ATTR_NOSYSTEM", "1")
         .env("GIT_TERMINAL_PROMPT", "0")
-        .stdin(if input.is_some() {
+        .stdin(if piped_stdin {
             Stdio::piped()
         } else {
             Stdio::null()
         })
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
-    let mut child = command.spawn().map_err(|_| "GIT_UNAVAILABLE")?;
-    let stdout = child.stdout.take().ok_or("GIT_UNAVAILABLE")?;
-    let stdin = child.stdin.take();
-    let result = tokio::time::timeout(Duration::from_secs(8), async {
-        let mut data = Vec::new();
-        let read = async {
-            stdout
-                .take(MAX_TEXT as u64 + 1)
-                .read_to_end(&mut data)
-                .await
-                .map_err(|_| "GIT_FAILED")?;
-            Ok::<_, &'static str>(())
-        };
-        let write = async {
-            if let (Some(mut stdin), Some(input)) = (stdin, input) {
-                stdin.write_all(input).await.map_err(|_| "GIT_FAILED")?;
-                stdin.shutdown().await.map_err(|_| "GIT_FAILED")?;
-            }
-            Ok::<_, &'static str>(())
-        };
-        tokio::try_join!(read, write)?;
-        if data.len() > MAX_TEXT {
-            return Err("GIT_LIMIT");
-        }
-        let status = child.wait().await.map_err(|_| "GIT_FAILED")?;
-        Ok((
-            String::from_utf8_lossy(&data).into_owned(),
-            status.code().unwrap_or(-1),
-        ))
-    })
-    .await
-    .map_err(|_| "GIT_TIMEOUT")??;
-    Ok(result)
+    Ok(command)
 }
 
 pub(crate) async fn value(root: &Path, args: &[&str]) -> Result<String, &'static str> {
@@ -130,6 +147,8 @@ pub struct Checkout {
     pub directory: PathBuf,
     pub branch: String,
     pub linked: bool,
+    #[serde(skip)]
+    pub(crate) identity: PathBuf,
 }
 
 pub async fn reject_process_filters(root: &Path) -> Result<(), &'static str> {
@@ -171,9 +190,10 @@ pub async fn inspect(directory: PathBuf) -> Result<Checkout, &'static str> {
         &["rev-parse", "--path-format=absolute", "--git-common-dir"],
     )
     .await?;
-    let linked = tokio::fs::canonicalize(git_dir)
+    let identity = tokio::fs::canonicalize(git_dir)
         .await
-        .map_err(|_| "NOT_GIT_ROOT")?
+        .map_err(|_| "NOT_GIT_ROOT")?;
+    let linked = identity
         != tokio::fs::canonicalize(common)
             .await
             .map_err(|_| "NOT_GIT_ROOT")?;
@@ -182,7 +202,143 @@ pub async fn inspect(directory: PathBuf) -> Result<Checkout, &'static str> {
         directory,
         branch,
         linked,
+        identity,
     })
+}
+
+pub(crate) async fn require_clean(checkout: &Checkout) -> Result<String, &'static str> {
+    reject_process_filters(&checkout.directory).await?;
+    for name in [
+        "MERGE_HEAD",
+        "CHERRY_PICK_HEAD",
+        "REVERT_HEAD",
+        "rebase-merge",
+        "rebase-apply",
+        "sequencer",
+        "BISECT_LOG",
+    ] {
+        if tokio::fs::try_exists(checkout.identity.join(name))
+            .await
+            .map_err(|_| "GIT_FAILED")?
+        {
+            return Err("WORKTREE_OPERATION_ACTIVE");
+        }
+    }
+    let status = value(
+        &checkout.directory,
+        &[
+            "-c",
+            "core.untrackedCache=false",
+            "status",
+            "--porcelain=v1",
+            "-z",
+            "--untracked-files=all",
+            "--ignore-submodules=none",
+        ],
+    )
+    .await?;
+    if !status.is_empty() {
+        return Err("WORKTREE_DIRTY");
+    }
+    bridge_head(checkout).await
+}
+
+#[cfg(test)]
+mod clean_tests {
+    use super::*;
+
+    async fn ok(path: &Path, args: &[&str]) -> String {
+        let (text, success) = git(path, args).await.unwrap();
+        assert!(success, "{args:?}");
+        text
+    }
+
+    #[tokio::test]
+    async fn dirty_staged_untracked_and_unfinished_operations_are_blocked_without_cleanup() {
+        let temp = tempfile::tempdir().unwrap();
+        ok(temp.path(), &["init", "-q", "--template=", "-b", "main"]).await;
+        tokio::fs::write(temp.path().join("note.txt"), "initial\n")
+            .await
+            .unwrap();
+        ok(temp.path(), &["add", "--", "note.txt"]).await;
+        ok(
+            temp.path(),
+            &[
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.test",
+                "commit",
+                "-qm",
+                "initial",
+            ],
+        )
+        .await;
+        let work = temp.path().join("work");
+        ok(
+            temp.path(),
+            &[
+                "worktree",
+                "add",
+                "-qb",
+                "task/work",
+                work.to_str().unwrap(),
+            ],
+        )
+        .await;
+        let checkout = inspect(work.clone()).await.unwrap();
+        assert!(require_clean(&checkout).await.is_ok());
+        tokio::fs::write(work.join("note.txt"), "user change\n")
+            .await
+            .unwrap();
+        assert_eq!(
+            require_clean(&checkout).await.unwrap_err(),
+            "WORKTREE_DIRTY"
+        );
+        ok(&work, &["add", "--", "note.txt"]).await;
+        assert_eq!(
+            require_clean(&checkout).await.unwrap_err(),
+            "WORKTREE_DIRTY"
+        );
+        ok(
+            &work,
+            &[
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.test",
+                "commit",
+                "-qm",
+                "saved by user",
+            ],
+        )
+        .await;
+        let unknown = work.join("untracked.txt");
+        tokio::fs::write(&unknown, "keep me").await.unwrap();
+        assert_eq!(
+            require_clean(&checkout).await.unwrap_err(),
+            "WORKTREE_DIRTY"
+        );
+        assert_eq!(
+            tokio::fs::read_to_string(&unknown).await.unwrap(),
+            "keep me"
+        );
+        // Remove only the test fixture's own untracked file.
+        tokio::fs::remove_file(unknown).await.unwrap();
+        tokio::fs::write(checkout.identity.join("MERGE_HEAD"), "fixture")
+            .await
+            .unwrap();
+        assert_eq!(
+            require_clean(&checkout).await.unwrap_err(),
+            "WORKTREE_OPERATION_ACTIVE"
+        );
+        assert_eq!(
+            tokio::fs::read_to_string(work.join("note.txt"))
+                .await
+                .unwrap(),
+            "user change\n"
+        );
+    }
 }
 
 pub(crate) fn viewable(path: &Path) -> bool {

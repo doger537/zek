@@ -3,6 +3,7 @@
 mod ai;
 mod bridge;
 mod development;
+mod execution;
 mod integration;
 mod mcp;
 mod network;
@@ -26,6 +27,7 @@ fn main() {
     tauri::Builder::default()
         .manage(ai::gateway())
         .manage(development::Development::default())
+        .manage(std::sync::Arc::new(execution::Execution::default()))
         .manage(integration::Integration::default())
         .manage(bridge::Bridges::default())
         .setup(|app| {
@@ -59,6 +61,24 @@ fn main() {
             integration::batch::integration_batch_approve,
             integration::batch::conflicts::integration_batch_conflicts,
             integration::batch::conflicts::integration_batch_resolve,
+            execution::execution_environment,
+            execution::execution_status,
+            execution::execution_probe,
+            execution::execution_cancel,
+            execution::execution_cleanup,
+            execution::plans::execution_plan_prepare,
+            execution::plans::execution_plans,
+            execution::runner::execution_run_start,
+            execution::runner::execution_run_status,
+            execution::runner::execution_run_cancel,
+            execution::runner::execution_run_recover,
+            execution::review::integration_review_result,
+            execution::review::integration_review_preview,
+            execution::review::integration_review_submit,
+            execution::publish::integration_publish_preview,
+            execution::publish::integration_publish_apply,
+            execution::publish::integration_publish_history,
+            execution::publish::integration_publish_recover,
             get_runtime_info,
             rooms::list_local_rooms,
             rooms::create_local_room,
@@ -88,6 +108,7 @@ fn main() {
             development::development_engine,
             development::development_checkout,
             development::development_bind,
+            development::development_unbind,
             development::development_files,
             development::development_read,
             development::development_diff,
